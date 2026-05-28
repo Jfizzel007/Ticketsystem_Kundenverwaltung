@@ -63,8 +63,14 @@ function renderStats() {
   const fehler = kunden.filter(x => x.sw === 'fehler').length;
   const t = today();
   const term = kunden.filter(x => x.naechster && x.naechster >= t).length;
-  const s = [['Kunden', kunden.length], ['Aktiv', aktiv], ['Live', live], ['SW-Fehler', fehler], ['Offene Termine', term]];
-  $('stats').innerHTML = s.map(([l, n]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  const s = [
+    ['Kunden', kunden.length, 'var(--accent)'],
+    ['Aktiv', aktiv, 'var(--amber)'],
+    ['Live', live, 'var(--green)'],
+    ['SW-Fehler', fehler, fehler > 0 ? 'var(--red)' : 'var(--green)'],
+    ['Offene Termine', term, 'var(--blue)'],
+  ];
+  $('stats').innerHTML = s.map(([l, n, c]) => `<div class="stat" style="--stat-accent:${c}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
 }
 
 // --- Pills ---
