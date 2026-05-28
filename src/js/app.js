@@ -19,6 +19,11 @@ document.getElementById('collapseBtn').onclick = () =>
 // Lokale Arbeitskopie der Kundenliste; via refresh() aus dem Store befüllt.
 let kunden = [];
 
+// Felder, die in der aufklappbaren Detailzeile voll lesbar gezeigt werden.
+const LONG_FIELDS = ['notizen', 'userstory', 'lagerort'];
+// IDs der aktuell aufgeklappten Zeilen (bleibt über Re-Render erhalten).
+const expanded = new Set();
+
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
 function esc(s) {
@@ -126,18 +131,42 @@ function renderTable() {
   }
 
   const t = today();
-  tbody.innerHTML = rows.map(k => '<tr data-id="' + k.id + '">' + COLS.map(c => {
-    const v = k[c.k];
-    if (c.pill) return `<td class="${c.s || ''}">${pill(c.pill, v)}</td>`;
-    if (c.prio) return `<td class="${c.s || ''}">${prioPill(v)}</td>`;
-    if (c.date) {
-      const over = c.dead && v && v < t && k.status !== 'live';
-      return `<td class="date ${over ? 'over' : ''} ${c.s || ''}">${fmtD(v)}</td>`;
-    }
-    const cls = [c.cls, c.s, c.trunc ? 'trunc' : ''].filter(Boolean).join(' ');
-    return `<td class="${cls}" ${c.trunc ? `title="${esc(v)}"` : ''}>${esc(v) || '<span style="color:var(--muted)">–</span>'}</td>`;
-  }).join('') + '</tr>').join('');
-  tbody.querySelectorAll('tr').forEach(tr => tr.dataset.id && (tr.onclick = () => openModal(tr.dataset.id)));
+  tbody.innerHTML = rows.map(k => {
+    const hasLong = LONG_FIELDS.some(f => k[f]);
+    const open = expanded.has(k.id);
+    const tr = '<tr data-id="' + k.id + '">' + COLS.map(c => {
+      const v = k[c.k];
+      if (c.k === 'nr') {
+        const arrow = hasLong
+          ? `<button class="exp ${open ? 'open' : ''}" data-exp="${k.id}" title="Details ein-/ausklappen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="9 6 15 12 9 18"/></svg></button>`
+          : '<span class="exp ph"></span>';
+        return `<td class="nr ${c.s || ''}"><span class="nrwrap">${arrow}${esc(v)}</span></td>`;
+      }
+      if (c.pill) return `<td class="${c.s || ''}">${pill(c.pill, v)}</td>`;
+      if (c.prio) return `<td class="${c.s || ''}">${prioPill(v)}</td>`;
+      if (c.date) {
+        const over = c.dead && v && v < t && k.status !== 'live';
+        return `<td class="date ${over ? 'over' : ''} ${c.s || ''}">${fmtD(v)}</td>`;
+      }
+      const cls = [c.cls, c.s, c.trunc ? 'trunc' : ''].filter(Boolean).join(' ');
+      return `<td class="${cls}" ${c.trunc ? `title="${esc(v)}"` : ''}>${esc(v) || '<span style="color:var(--muted)">–</span>'}</td>`;
+    }).join('') + '</tr>';
+    if (!open || !hasLong) return tr;
+    const detail = LONG_FIELDS.filter(f => k[f]).map(f => {
+      const label = COLS.find(c => c.k === f).l;
+      return `<div class="dfield"><div class="dlabel">${label}</div><div class="dval">${esc(k[f])}</div></div>`;
+    }).join('');
+    return tr + `<tr class="detail" data-detail="${k.id}"><td colspan="${COLS.length}"><div class="detail-box">${detail}</div></td></tr>`;
+  }).join('');
+
+  // Klick auf Zeile öffnet Modal; Klick auf den Pfeil klappt nur Details auf.
+  tbody.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => openModal(tr.dataset.id));
+  tbody.querySelectorAll('.exp[data-exp]').forEach(btn => btn.onclick = e => {
+    e.stopPropagation();
+    const id = btn.dataset.exp;
+    if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+    renderTable();
+  });
 }
 
 // --- Termine ---
