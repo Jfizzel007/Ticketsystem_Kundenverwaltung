@@ -10,9 +10,14 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<div class="app">
+<div class="app" id="app">
   <aside class="side">
-    <div class="brand"><span class="dot"></span><span class="mark">Werkbank</span></div>
+    <div class="brand">
+      <span class="dot"></span><span class="mark">Werkbank</span>
+      <button class="collapse-btn" id="collapseBtn" title="Seitenleiste ein-/ausklappen" aria-label="Seitenleiste ein-/ausklappen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+    </div>
     <nav class="nav">
       <button data-view="kunden" class="active">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>Kundentabelle

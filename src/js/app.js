@@ -6,6 +6,16 @@ import { initThemes } from './theme.js';
 // Farb-Theme früh setzen und Wähler rendern.
 initThemes();
 
+// Sidebar ein-/ausklappen (UI-Präferenz, eigener localStorage-Key — keine Kundendaten).
+const SIDEBAR_KEY = 'werkbank_sidebar';
+function applySidebar(collapsed) {
+  document.getElementById('app').classList.toggle('collapsed', collapsed);
+  localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
+}
+applySidebar(localStorage.getItem(SIDEBAR_KEY) === '1');
+document.getElementById('collapseBtn').onclick = () =>
+  applySidebar(!document.getElementById('app').classList.contains('collapsed'));
+
 // Lokale Arbeitskopie der Kundenliste; via refresh() aus dem Store befüllt.
 let kunden = [];
 

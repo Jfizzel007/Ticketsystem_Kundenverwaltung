@@ -104,10 +104,25 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .app{position:relative;z-index:1;display:grid;grid-template-columns:230px 1fr;min-height:100vh}
 
 /* Sidebar */
+.app{transition:grid-template-columns .18s ease}
 .side{background:var(--side-bg);color:var(--side-text);display:flex;flex-direction:column;padding:26px 16px;position:sticky;top:0;height:100vh}
 .brand{display:flex;align-items:center;gap:8px;margin-bottom:32px;padding:0 6px}
 .brand .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
-.brand .mark{font-family:'Fraunces',serif;font-size:23px;font-weight:600;letter-spacing:-.4px;color:var(--side-text);white-space:nowrap}
+.brand .mark{font-family:'Fraunces',serif;font-size:23px;font-weight:600;letter-spacing:-.4px;color:var(--side-text);white-space:nowrap;flex:1;overflow:hidden}
+.collapse-btn{all:unset;cursor:pointer;flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--side-text-soft);transition:.15s}
+.collapse-btn svg{width:17px;height:17px;stroke-width:2}
+.collapse-btn:hover{background:rgba(255,255,255,.08);color:var(--side-text)}
+
+/* Eingeklappt: schmale Leiste, nur Icons */
+.app.collapsed{grid-template-columns:66px 1fr}
+.app.collapsed .side{padding:26px 10px}
+.app.collapsed .brand{justify-content:center}
+.app.collapsed .brand .dot,.app.collapsed .brand .mark{display:none}
+.app.collapsed .nav button,.app.collapsed .side .foot button{justify-content:center;padding-left:0;padding-right:0;gap:0;font-size:0}
+.app.collapsed .nav button svg,.app.collapsed .side .foot button svg{width:18px;height:18px}
+.app.collapsed .themes{align-items:center}
+.app.collapsed .themes .tlabel{display:none}
+.app.collapsed .themes .dots{justify-content:center}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav button{all:unset;cursor:pointer;display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;font-size:14px;font-weight:500;color:var(--side-text-soft);transition:.15s;white-space:nowrap;overflow:hidden}
 .nav button svg{width:17px;height:17px;stroke-width:1.8;flex:none}
