@@ -25,9 +25,19 @@ const LONG_FIELDS = ['notizen', 'userstory', 'lagerort'];
 const expanded = new Set();
 
 // Ausgeblendete Spalten (UI-Präferenz, eigener Key). NR/Kunde nie ausblendbar.
+// Standardmäßig nur Kernspalten sichtbar -> aufgeräumte Übersicht statt 17-Spalten-
+// "Excel". Die übrigen Felder bleiben per "Spalten" zuschaltbar und im Detail-Panel
+// voll sichtbar. Greift nur beim ersten Start; eine eigene Spalten-Wahl bleibt erhalten.
 const COL_KEY = 'werkbank_cols';
-let hiddenCols = new Set();
-try { const a = JSON.parse(localStorage.getItem(COL_KEY)); if (Array.isArray(a)) hiddenCols = new Set(a); } catch {}
+const DEFAULT_HIDDEN = ['ap', 'kanal', 'letzter', 'importer', 'bpmn', 'lagerort', 'erp', 'land', 'notizen', 'userstory'];
+let hiddenCols;
+const savedCols = localStorage.getItem(COL_KEY);
+if (savedCols === null) {
+  hiddenCols = new Set(DEFAULT_HIDDEN);
+} else {
+  hiddenCols = new Set();
+  try { const a = JSON.parse(savedCols); if (Array.isArray(a)) hiddenCols = new Set(a); } catch {}
+}
 hiddenCols.delete('nr'); hiddenCols.delete('kunde');
 const visibleCols = () => COLS.filter(c => !hiddenCols.has(c.k));
 
