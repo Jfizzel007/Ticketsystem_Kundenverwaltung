@@ -1,6 +1,10 @@
 // UI: Rendering und Events. Kennt NUR die Store-Fassade — nie direkt localStorage/Supabase.
 import * as store from './store/index.js';
 import { COLS, FIELDS, DEFAULTS, STATUS, SW, PROG, PRIO, find } from './schema.js';
+import { initThemes } from './theme.js';
+
+// Farb-Theme früh setzen und Wähler rendern.
+initThemes();
 
 // Lokale Arbeitskopie der Kundenliste; via refresh() aus dem Store befüllt.
 let kunden = [];
@@ -121,7 +125,7 @@ function renderTable() {
       return `<td class="date ${over ? 'over' : ''} ${c.s || ''}">${fmtD(v)}</td>`;
     }
     const cls = [c.cls, c.s, c.trunc ? 'trunc' : ''].filter(Boolean).join(' ');
-    return `<td class="${cls}" ${c.trunc ? `title="${esc(v)}"` : ''}>${esc(v) || '<span style="color:#bbb">–</span>'}</td>`;
+    return `<td class="${cls}" ${c.trunc ? `title="${esc(v)}"` : ''}>${esc(v) || '<span style="color:var(--muted)">–</span>'}</td>`;
   }).join('') + '</tr>').join('');
   tbody.querySelectorAll('tr').forEach(tr => tr.dataset.id && (tr.onclick = () => openModal(tr.dataset.id)));
 }
