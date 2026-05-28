@@ -1,6 +1,6 @@
 // UI: Rendering und Events. Kennt NUR die Store-Fassade — nie direkt localStorage/Supabase.
 import * as store from './store/index.js';
-import { COLS, STATUS, SW, PROG, PRIO, find } from './schema.js';
+import { COLS, FIELDS, DEFAULTS, STATUS, SW, PROG, PRIO, find } from './schema.js';
 
 // Lokale Arbeitskopie der Kundenliste; via refresh() aus dem Store befüllt.
 let kunden = [];
@@ -16,6 +16,13 @@ function fmtD(d) {
   return `${dd}.${m}.${y.slice(2)}`;
 }
 const today = () => new Date().toISOString().slice(0, 10);
+function toast(m) {
+  const t = $('toast');
+  t.textContent = m;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
 
 // --- Navigation ---
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
@@ -72,6 +79,7 @@ function renderTable() {
     const cls = [c.cls, c.s, c.trunc ? 'trunc' : ''].filter(Boolean).join(' ');
     return `<td class="${cls}" ${c.trunc ? `title="${esc(v)}"` : ''}>${esc(v) || '<span style="color:#bbb">–</span>'}</td>`;
   }).join('') + '</tr>').join('');
+  tbody.querySelectorAll('tr').forEach(tr => tr.dataset.id && (tr.onclick = () => openModal(tr.dataset.id)));
 }
 
 // --- Termine ---
@@ -93,7 +101,65 @@ function renderTermine() {
       <div class="in">${esc(find(STATUS, k.status).label)}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}${k.userstory ? ' · ' + esc(k.userstory) : ''}</div></div>
     </div>`;
   }).join('');
+  el.querySelectorAll('.trow').forEach(r => r.onclick = () => openModal(r.dataset.id));
 }
+
+// --- Detailmaske (Modal) ---
+const F = id => $('f_' + id);
+
+// Status-Selects aus dem Schema befüllen (Prio steht statisch im HTML).
+function fillSelect(el, arr, sel) {
+  el.innerHTML = arr.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
+  if (sel) el.value = sel;
+}
+fillSelect(F('status'), STATUS, DEFAULTS.status);
+fillSelect(F('sw'), SW, DEFAULTS.sw);
+fillSelect(F('importer'), PROG, DEFAULTS.importer);
+fillSelect(F('bpmn'), PROG, DEFAULTS.bpmn);
+
+// NR-Vorschlag fürs Anlegen (der Store zählt beim Speichern verbindlich hoch).
+function nextNr() {
+  return kunden.reduce((m, k) => Math.max(m, parseInt(k.nr) || 0), 0) + 1;
+}
+
+function openModal(id) {
+  const k = id ? kunden.find(x => x.id === id) : null;
+  $('mTitle').textContent = k ? 'Kunde bearbeiten' : 'Neuer Kunde';
+  F('id').value = k ? k.id : '';
+  FIELDS.forEach(f => {
+    const def = DEFAULTS[f] ?? '';
+    F(f).value = k ? (k[f] ?? def) : (f === 'nr' ? nextNr() : def);
+  });
+  F('delete').style.visibility = k ? 'visible' : 'hidden';
+  $('ov').classList.add('show');
+  setTimeout(() => F('kunde').focus(), 50);
+}
+
+$('addBtn').onclick = () => openModal(null);
+
+$('f_save').onclick = async () => {
+  const id = F('id').value;
+  const o = id ? { id } : {};
+  FIELDS.forEach(f => { o[f] = F(f).value.trim ? F(f).value.trim() : F(f).value; });
+  if (!o.kunde) { toast('Bitte einen Kundennamen angeben'); return; }
+  await store.saveKunde(o);
+  $('ov').classList.remove('show');
+  await refresh();
+  toast(id ? 'Gespeichert' : 'Kunde angelegt');
+};
+
+$('f_delete').onclick = async () => {
+  const id = F('id').value;
+  if (!confirm('Diesen Kunden wirklich löschen?')) return;
+  await store.deleteKunde(id);
+  $('ov').classList.remove('show');
+  await refresh();
+  toast('Gelöscht');
+};
+
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $('ov').classList.remove('show'));
+$('ov').addEventListener('click', e => { if (e.target === $('ov')) $('ov').classList.remove('show'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('ov').classList.remove('show'); });
 
 // --- Daten laden & alles neu rendern ---
 async function refresh() {
