@@ -48,6 +48,15 @@
         <select class="filter" id="fStatus"><option value="">Alle Status</option></select>
         <select class="filter" id="fVer"><option value="">Alle Verantwortlichen</option></select>
         <select class="filter" id="fLand"><option value="">Alle Länder</option></select>
+        <button class="tool-btn" id="densityBtn" title="Dichte: kompakt/komfortabel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>Dichte
+        </button>
+        <div class="colmenu">
+          <button class="tool-btn" id="colBtn" title="Spalten ein-/ausblenden">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="18"/><rect x="14" y="3" width="7" height="18"/></svg>Spalten
+          </button>
+          <div class="colmenu-pop" id="colPop" hidden></div>
+        </div>
       </div>
       <div class="tablewrap"><table id="tbl"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
     </section>

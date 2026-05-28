@@ -24,6 +24,13 @@ const LONG_FIELDS = ['notizen', 'userstory', 'lagerort'];
 // IDs der aktuell aufgeklappten Zeilen (bleibt über Re-Render erhalten).
 const expanded = new Set();
 
+// Ausgeblendete Spalten (UI-Präferenz, eigener Key). NR/Kunde nie ausblendbar.
+const COL_KEY = 'werkbank_cols';
+let hiddenCols = new Set();
+try { const a = JSON.parse(localStorage.getItem(COL_KEY)); if (Array.isArray(a)) hiddenCols = new Set(a); } catch {}
+hiddenCols.delete('nr'); hiddenCols.delete('kunde');
+const visibleCols = () => COLS.filter(c => !hiddenCols.has(c.k));
+
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
 function esc(s) {
@@ -111,7 +118,8 @@ function sortRows(rows) {
 // --- Tabelle ---
 function renderTable() {
   refreshFilters();
-  $('thead').innerHTML = '<tr>' + COLS.map(c => `<th class="${c.s || ''}" data-k="${c.k}">${c.l}<span class="ar">${sortKey === c.k ? (sortDir > 0 ? '▲' : '▼') : '↕'}</span></th>`).join('') + '</tr>';
+  const cols = visibleCols();
+  $('thead').innerHTML = '<tr>' + cols.map(c => `<th class="${c.s || ''}" data-k="${c.k}">${c.l}<span class="ar">${sortKey === c.k ? (sortDir > 0 ? '▲' : '▼') : '↕'}</span></th>`).join('') + '</tr>';
   $('thead').querySelectorAll('th').forEach(th => th.onclick = () => {
     const k = th.dataset.k;
     if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
@@ -132,7 +140,7 @@ function renderTable() {
   const tbody = $('tbody');
   if (!rows.length) {
     const leer = !kunden.length;
-    tbody.innerHTML = `<tr><td colspan="${COLS.length}"><div class="empty"><div class="big">${leer ? 'Noch keine Kunden' : 'Keine Treffer'}</div><div>${leer ? 'Lege deinen ersten Kunden an.' : 'Filter anpassen.'}</div></div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${cols.length}"><div class="empty"><div class="big">${leer ? 'Noch keine Kunden' : 'Keine Treffer'}</div><div>${leer ? 'Lege deinen ersten Kunden an.' : 'Filter anpassen.'}</div></div></td></tr>`;
     return;
   }
 
@@ -140,7 +148,7 @@ function renderTable() {
   tbody.innerHTML = rows.map(k => {
     const hasLong = LONG_FIELDS.some(f => k[f]);
     const open = expanded.has(k.id);
-    const tr = '<tr data-id="' + k.id + '">' + COLS.map(c => {
+    const tr = '<tr data-id="' + k.id + '">' + cols.map(c => {
       const v = k[c.k];
       if (c.k === 'nr') {
         const arrow = hasLong
@@ -162,7 +170,7 @@ function renderTable() {
       const label = COLS.find(c => c.k === f).l;
       return `<div class="dfield"><div class="dlabel">${label}</div><div class="dval">${esc(k[f])}</div></div>`;
     }).join('');
-    return tr + `<tr class="detail" data-detail="${k.id}"><td colspan="${COLS.length}"><div class="detail-box">${detail}</div></td></tr>`;
+    return tr + `<tr class="detail" data-detail="${k.id}"><td colspan="${cols.length}"><div class="detail-box">${detail}</div></td></tr>`;
   }).join('');
 
   // Klick auf Zeile öffnet Modal; Klick auf den Pfeil klappt nur Details auf.
@@ -332,6 +340,33 @@ $('csvBtn').onclick = async () => {
   download('kunden-' + today() + '.csv', new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   toast('CSV exportiert');
 };
+
+// --- Dichte-Umschalter (kompakt/komfortabel; UI-Präferenz, eigener Key) ---
+const DENSITY_KEY = 'werkbank_density';
+function applyDensity(dense) {
+  $('app').classList.toggle('dense', dense);
+  $('densityBtn').classList.toggle('on', dense);
+  localStorage.setItem(DENSITY_KEY, dense ? '1' : '0');
+}
+applyDensity(localStorage.getItem(DENSITY_KEY) === '1');
+$('densityBtn').onclick = () => applyDensity(!$('app').classList.contains('dense'));
+
+// --- Spalten ein-/ausblenden (Popover mit Checkboxen) ---
+function renderColMenu() {
+  $('colPop').innerHTML = COLS.map(c => {
+    const fixed = c.k === 'nr' || c.k === 'kunde';
+    const checked = !hiddenCols.has(c.k);
+    return `<label class="colitem ${fixed ? 'fixed' : ''}"><input type="checkbox" data-col="${c.k}" ${checked ? 'checked' : ''} ${fixed ? 'disabled' : ''}>${c.l}</label>`;
+  }).join('');
+  $('colPop').querySelectorAll('input[data-col]').forEach(cb => cb.onchange = () => {
+    if (cb.checked) hiddenCols.delete(cb.dataset.col); else hiddenCols.add(cb.dataset.col);
+    localStorage.setItem(COL_KEY, JSON.stringify([...hiddenCols]));
+    renderTable();
+  });
+}
+renderColMenu();
+$('colBtn').onclick = () => { $('colPop').hidden = !$('colPop').hidden; };
+document.addEventListener('click', e => { if (!e.target.closest('.colmenu')) $('colPop').hidden = true; });
 
 // --- Daten laden & alles neu rendern ---
 async function refresh() {
