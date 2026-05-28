@@ -173,6 +173,7 @@ function openModal(id) {
   FIELDS.forEach(f => {
     const def = DEFAULTS[f] ?? '';
     F(f).value = k ? (k[f] ?? def) : (f === 'nr' ? nextNr() : def);
+    F(f).classList.remove('invalid');
   });
   F('delete').style.visibility = k ? 'visible' : 'hidden';
   $('ov').classList.add('show');
@@ -181,11 +182,31 @@ function openModal(id) {
 
 $('addBtn').onclick = () => openModal(null);
 
+function markInvalid(field) {
+  const el = F(field);
+  el.classList.add('invalid');
+  el.addEventListener('input', () => el.classList.remove('invalid'), { once: true });
+}
+
 $('f_save').onclick = async () => {
   const id = F('id').value;
   const o = id ? { id } : {};
   FIELDS.forEach(f => { o[f] = F(f).value.trim ? F(f).value.trim() : F(f).value; });
-  if (!o.kunde) { toast('Bitte einen Kundennamen angeben'); return; }
+
+  // Validierung: Pflichtfeld + Datums-Plausibilität.
+  if (!o.kunde) {
+    markInvalid('kunde');
+    F('kunde').focus();
+    toast('Bitte einen Kundennamen angeben');
+    return;
+  }
+  if (o.letzter && o.naechster && o.naechster < o.letzter) {
+    markInvalid('letzter');
+    markInvalid('naechster');
+    toast('„Nächster Termin" darf nicht vor „Letzter Kontakt" liegen');
+    return;
+  }
+
   await store.saveKunde(o);
   $('ov').classList.remove('show');
   await refresh();
