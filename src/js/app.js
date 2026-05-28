@@ -205,6 +205,64 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $('ov')
 $('ov').addEventListener('click', e => { if (e.target === $('ov')) $('ov').classList.remove('show'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('ov').classList.remove('show'); });
 
+// --- Export / Import (über die Store-Fassade) ---
+function download(filename, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// JSON-Backup: kompletter Datenbestand aus dem Store.
+$('exportBtn').onclick = async () => {
+  const data = await store.exportAll();
+  download('werkbank-backup-' + today() + '.json', new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  toast('Backup heruntergeladen');
+};
+
+// JSON-Restore: Datei einlesen, über den Store importieren.
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      const imp = JSON.parse(r.result);
+      if (!imp || !Array.isArray(imp.kunden)) throw new Error('kein gültiges Backup');
+      if (!confirm('Backup einlesen? Aktuelle Daten werden überschrieben.')) return;
+      await store.importAll(imp);
+      await refresh();
+      toast('Backup eingelesen');
+    } catch {
+      toast('Datei konnte nicht gelesen werden');
+    }
+  };
+  r.readAsText(file);
+  e.target.value = '';
+};
+
+// CSV-Export (Excel-kompatibel: Semikolon + UTF-8-BOM). Pill-Werte als Labels.
+$('csvBtn').onclick = async () => {
+  const { kunden: rows } = await store.exportAll();
+  const head = COLS.map(c => c.l);
+  const lines = [head.join(';')];
+  rows.slice().sort((a, b) => (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0)).forEach(k => {
+    const row = COLS.map(c => {
+      let v = k[c.k] ?? '';
+      if (c.pill) v = find(c.pill, k[c.k]).label;
+      if (c.prio) v = (PRIO[k.prio] || PRIO.mittel).label;
+      v = String(v);
+      if (/[";\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
+      return v;
+    });
+    lines.push(row.join(';'));
+  });
+  download('kunden-' + today() + '.csv', new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  toast('CSV exportiert');
+};
+
 // --- Daten laden & alles neu rendern ---
 async function refresh() {
   kunden = await store.listKunden();
