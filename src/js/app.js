@@ -34,6 +34,9 @@ document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
   if (v === 'termine') renderTermine();
 });
 
+// --- Suche & Filter: bei Eingabe Tabelle neu rendern ---
+['search', 'fStatus', 'fVer', 'fLand'].forEach(id => $(id).addEventListener('input', renderTable));
+
 // --- Statistik-Leiste ---
 function renderStats() {
   const aktiv = kunden.filter(x => ['onboarding', 'umsetzung', 'test'].includes(x.status)).length;
@@ -55,15 +58,56 @@ function prioPill(id) {
   return `<span class="pill" style="background:${o.soft};color:${o.color}">${o.label}</span>`;
 }
 
+// --- Filter dynamisch (Verantwortliche / Länder aus den Daten) ---
+function refreshFilters() {
+  const vers = [...new Set(kunden.map(k => k.verantwortlich).filter(Boolean))].sort();
+  const lands = [...new Set(kunden.map(k => k.land).filter(Boolean))].sort();
+  const fv = $('fVer'), fl = $('fLand');
+  const keepV = fv.value, keepL = fl.value;
+  fv.innerHTML = '<option value="">Alle Verantwortlichen</option>' + vers.map(v => `<option>${esc(v)}</option>`).join('');
+  fl.innerHTML = '<option value="">Alle Länder</option>' + lands.map(v => `<option>${esc(v)}</option>`).join('');
+  fv.value = keepV; fl.value = keepL;
+}
+
+// Status-Filter einmalig aus dem Schema befüllen.
+$('fStatus').innerHTML = '<option value="">Alle Status</option>' + STATUS.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
+
+// --- Sortierung ---
+let sortKey = 'nr', sortDir = 1;
+function sortRows(rows) {
+  return rows.sort((a, b) => {
+    let x = a[sortKey] ?? '', y = b[sortKey] ?? '';
+    if (sortKey === 'nr') { x = parseInt(x) || 0; y = parseInt(y) || 0; return (x - y) * sortDir; }
+    if (sortKey === 'prio') { return ((PRIO[a.prio]?.rank ?? 9) - (PRIO[b.prio]?.rank ?? 9)) * sortDir; }
+    return String(x).localeCompare(String(y), 'de') * sortDir;
+  });
+}
+
 // --- Tabelle ---
 function renderTable() {
-  $('thead').innerHTML = '<tr>' + COLS.map(c => `<th class="${c.s || ''}" data-k="${c.k}">${c.l}</th>`).join('') + '</tr>';
+  refreshFilters();
+  $('thead').innerHTML = '<tr>' + COLS.map(c => `<th class="${c.s || ''}" data-k="${c.k}">${c.l}<span class="ar">${sortKey === c.k ? (sortDir > 0 ? '▲' : '▼') : '↕'}</span></th>`).join('') + '</tr>';
+  $('thead').querySelectorAll('th').forEach(th => th.onclick = () => {
+    const k = th.dataset.k;
+    if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
+    renderTable();
+  });
 
-  const rows = kunden.slice().sort((a, b) => (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0));
+  const q = $('search').value.trim().toLowerCase();
+  const fs = $('fStatus').value, fv = $('fVer').value, fl = $('fLand').value;
+  let rows = kunden.filter(k => {
+    if (fs && k.status !== fs) return false;
+    if (fv && k.verantwortlich !== fv) return false;
+    if (fl && k.land !== fl) return false;
+    if (!q) return true;
+    return Object.values(k).join(' ').toLowerCase().includes(q);
+  });
+  sortRows(rows);
+
   const tbody = $('tbody');
-
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="${COLS.length}"><div class="empty"><div class="big">Noch keine Kunden</div><div>Lege deinen ersten Kunden an.</div></div></td></tr>`;
+    const leer = !kunden.length;
+    tbody.innerHTML = `<tr><td colspan="${COLS.length}"><div class="empty"><div class="big">${leer ? 'Noch keine Kunden' : 'Keine Treffer'}</div><div>${leer ? 'Lege deinen ersten Kunden an.' : 'Filter anpassen.'}</div></div></td></tr>`;
     return;
   }
 
