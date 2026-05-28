@@ -6,13 +6,16 @@ const THEME_KEY = 'werkbank_theme';
 // id muss zu den :root[data-theme="..."]-Blöcken in styles.css passen.
 // sw = Swatch-Farbe des Wähler-Punkts.
 const THEMES = [
-  { id: 'standard',  label: 'Standard',  sw: '#25a154' },
-  { id: 'hell',      label: 'Hell',      sw: '#1f8f4d' },
-  { id: 'blau',      label: 'Blau',      sw: '#2563c7' },
-  { id: 'sand',      label: 'Sand',      sw: '#b9742a' },
-  { id: 'sunset',    label: 'Sunset',    sw: '#ff7a59' },
-  { id: 'dunkel',    label: 'Dunkel',    sw: '#34c771' },
-  { id: 'cyberpunk', label: 'Cyberpunk', sw: '#00e5ff' },
+  { id: 'standard',  label: 'Standard',       sw: '#25a154' },
+  { id: 'hell',      label: 'Hell',           sw: '#5e6ad2' },
+  { id: 'blau',      label: 'Blau',           sw: '#2563c7' },
+  { id: 'sand',      label: 'Sand',           sw: '#b9742a' },
+  { id: 'sunset',    label: 'Sunset',         sw: '#ff6b35' },
+  { id: 'dunkel',    label: 'Dunkel',         sw: '#5e6ad2' },
+  { id: 'cyberpunk', label: 'Cyberpunk',      sw: '#0abdc6' },
+  { id: 'mocha',     label: 'Catppuccin Mocha', sw: '#cba6f7' },
+  { id: 'tokyo',     label: 'Tokyo Night',    sw: '#7aa2f7' },
+  { id: 'dracula',   label: 'Dracula',        sw: '#bd93f9' },
 ];
 
 function current() {

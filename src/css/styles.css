@@ -7,95 +7,135 @@
    --th-swatch: Farbe des Theme-Wählers im Sidebar-Umschalter.
    ============================================================ */
 
-/* Standard — Grün / Beige (hell) */
+/* Standard — Grün / Beige (hell). Akzent = reine UI-Farbe (Buttons/Nav/Fokus),
+   NICHT in Status-Pills (sonst kollidiert „In Umsetzung" mit „Live"). */
 :root, :root[data-theme="standard"]{
   --bg:#e1dfd5; --panel:#f3f1ea; --ink:#1f2420; --ink-soft:#5d655e;
   --line:#cfccbf; --line-soft:#dedbce; --accent:#25a154; --accent-soft:#d3ecdb;
-  --green:#25a154; --green-soft:#d3ecdb; --amber:#9a6f1a; --amber-soft:#f0e4c8;
-  --blue:#3a5a8c; --blue-soft:#dde4f0; --red:#b23b3b; --red-soft:#f2dada;
-  --grey:#6b6f66; --grey-soft:#e2e0d6;
+  --green:#1f9b50; --green-soft:#d3ecdb; --amber:#9a6f1a; --amber-soft:#f0e4c8;
+  --blue:#3a5a8c; --blue-soft:#dde4f0; --violet:#7c4d9e; --violet-soft:#ece0f3;
+  --red:#b23b3b; --red-soft:#f2dada; --grey:#6b6f66; --grey-soft:#e2e0d6;
   --side-bg:#1f2420; --side-text:#e9eae4; --side-text-soft:#a7aaa0; --side-active-text:#fff;
   --dot-rgb:31,36,32; --shadow:0 1px 2px rgba(31,36,32,.06),0 8px 24px rgba(31,36,32,.07);
   --th-swatch:#25a154;
   --thead-bg:#dedbce; --row-hover:#e9e6db; --input-bg:#ffffff; --ghost-hover:#ffffff; --muted:#b6b3a6;
 }
 
-/* Hell — sehr clean, fast weiß */
+/* Hell — Vercel-Light: fast weiß, kühl-neutral, Indigo-Akzent */
 :root[data-theme="hell"]{
-  --bg:#f6f7f8; --panel:#ffffff; --ink:#1a1d21; --ink-soft:#5f6670;
-  --line:#e4e7ea; --line-soft:#eef0f2; --accent:#1f8f4d; --accent-soft:#d8f0e2;
-  --green:#1f8f4d; --green-soft:#d8f0e2; --amber:#9a6f1a; --amber-soft:#f5ead0;
-  --blue:#2f6fdb; --blue-soft:#dbe7fb; --red:#d23b3b; --red-soft:#fbdede;
-  --grey:#6b7280; --grey-soft:#eceef1;
-  --side-bg:#1a1d21; --side-text:#eceef1; --side-text-soft:#9aa0a8; --side-active-text:#fff;
-  --dot-rgb:26,29,33; --shadow:0 1px 2px rgba(26,29,33,.05),0 8px 24px rgba(26,29,33,.06);
-  --th-swatch:#1f8f4d;
-  --thead-bg:#f1f3f5; --row-hover:#f4f6f8; --input-bg:#ffffff; --ghost-hover:#f6f7f8; --muted:#b3b9c0;
+  --bg:#fbfbfd; --panel:#ffffff; --ink:#18181b; --ink-soft:#6b6b73;
+  --line:#e6e6ea; --line-soft:#f0f0f3; --accent:#5e6ad2; --accent-soft:#e6e8fb;
+  --green:#16a34a; --green-soft:#dcfce7; --amber:#b45309; --amber-soft:#fef3c7;
+  --blue:#1d4ed8; --blue-soft:#e0edff; --violet:#7e22ce; --violet-soft:#f3e8ff;
+  --red:#b91c1c; --red-soft:#fee2e2; --grey:#52525b; --grey-soft:#f1f1f3;
+  --side-bg:#18181b; --side-text:#ededf0; --side-text-soft:#9a9aa2; --side-active-text:#fff;
+  --dot-rgb:24,24,27; --shadow:0 1px 2px rgba(24,24,27,.05),0 8px 24px rgba(24,24,27,.06);
+  --th-swatch:#5e6ad2;
+  --thead-bg:#f4f4f7; --row-hover:#f4f4f7; --input-bg:#ffffff; --ghost-hover:#f4f4f7; --muted:#c4c4cc;
 }
 
-/* Blau — kühl */
+/* Blau — kühl, hell */
 :root[data-theme="blau"]{
   --bg:#eef2f7; --panel:#fbfcfe; --ink:#15233a; --ink-soft:#4f6079;
   --line:#d3dde9; --line-soft:#e3eaf2; --accent:#2563c7; --accent-soft:#d7e4f8;
   --green:#2e8b6a; --green-soft:#d5ece3; --amber:#9a7515; --amber-soft:#f1e6c6;
-  --blue:#2563c7; --blue-soft:#d7e4f8; --red:#c63b4f; --red-soft:#f8dbe0;
-  --grey:#5f6f84; --grey-soft:#e1e7ef;
+  --blue:#2563c7; --blue-soft:#d7e4f8; --violet:#6d4aa6; --violet-soft:#e7ddf2;
+  --red:#c63b4f; --red-soft:#f8dbe0; --grey:#5f6f84; --grey-soft:#e1e7ef;
   --side-bg:#13243f; --side-text:#e6edf6; --side-text-soft:#93a3bb; --side-active-text:#fff;
   --dot-rgb:21,35,58; --shadow:0 1px 2px rgba(21,35,58,.06),0 8px 24px rgba(21,35,58,.08);
   --th-swatch:#2563c7;
   --thead-bg:#e3eaf2; --row-hover:#e8eef6; --input-bg:#ffffff; --ghost-hover:#f4f7fb; --muted:#aab6c6;
 }
 
-/* Sand — warme Beige/Braun-Töne */
+/* Sand — warme Beige/Braun-Töne (hell) */
 :root[data-theme="sand"]{
   --bg:#e8ddc7; --panel:#f6efe0; --ink:#3a2e1d; --ink-soft:#7a6a4f;
   --line:#d6c7a8; --line-soft:#e3d8bf; --accent:#b9742a; --accent-soft:#f0ddc3;
   --green:#6f7d35; --green-soft:#e4e6c8; --amber:#a9791a; --amber-soft:#f1e3bf;
-  --blue:#557089; --blue-soft:#dde6ec; --red:#a8452f; --red-soft:#f0d8cf;
-  --grey:#857653; --grey-soft:#e6dcc4;
+  --blue:#557089; --blue-soft:#dde6ec; --violet:#8a5a93; --violet-soft:#ece0ee;
+  --red:#a8452f; --red-soft:#f0d8cf; --grey:#857653; --grey-soft:#e6dcc4;
   --side-bg:#3a2e1d; --side-text:#efe6d3; --side-text-soft:#b6a685; --side-active-text:#fff;
   --dot-rgb:58,46,29; --shadow:0 1px 2px rgba(58,46,29,.07),0 8px 24px rgba(58,46,29,.09);
   --th-swatch:#b9742a;
   --thead-bg:#e3d8bf; --row-hover:#ece0c8; --input-bg:#fbf6ec; --ghost-hover:#fbf6ec; --muted:#bcae8f;
 }
 
-/* Sunset — warmes Orange/Rot */
+/* Sunset — warmes Dark: Aubergine-Basis + Tangerine/Pink */
 :root[data-theme="sunset"]{
-  --bg:#2b1d2e; --panel:#382639; --ink:#fbe9e0; --ink-soft:#c9a7ad;
-  --line:#4d3450; --line-soft:#412b44; --accent:#ff7a59; --accent-soft:#5a3340;
-  --green:#4fbf8b; --green-soft:#2e4a44; --amber:#ffb454; --amber-soft:#5a4530;
-  --blue:#6aa0e0; --blue-soft:#2f3f57; --red:#ff5d6c; --red-soft:#5a2f3a;
-  --grey:#a98fae; --grey-soft:#3f2c42;
-  --side-bg:#211624; --side-text:#fbe9e0; --side-text-soft:#b48f99; --side-active-text:#fff;
-  --dot-rgb:251,233,224; --shadow:0 1px 2px rgba(0,0,0,.2),0 10px 28px rgba(0,0,0,.35);
-  --th-swatch:#ff7a59;
-  --thead-bg:#412b44; --row-hover:#43304a; --input-bg:#2c1d2f; --ghost-hover:#43304a; --muted:#7a5f68;
+  --bg:#1c1426; --panel:#271a33; --ink:#fff3ea; --ink-soft:#c4a79d;
+  --line:#46314f; --line-soft:#3a2b42; --accent:#ff6b35; --accent-soft:#4a2b33;
+  --green:#2dd4a7; --green-soft:#1d3b38; --amber:#ff9e4a; --amber-soft:#4a3826;
+  --blue:#6aa0e0; --blue-soft:#2a3850; --violet:#b97fd0; --violet-soft:#3a2b46;
+  --red:#ff3b5c; --red-soft:#4a2230; --grey:#9a8c97; --grey-soft:#342838;
+  --side-bg:#160f1d; --side-text:#fff3ea; --side-text-soft:#b48f99; --side-active-text:#fff;
+  --dot-rgb:255,243,234; --shadow:0 1px 2px rgba(0,0,0,.25),0 10px 28px rgba(0,0,0,.4);
+  --th-swatch:#ff6b35;
+  --thead-bg:#311f3a; --row-hover:#34233f; --input-bg:#241730; --ghost-hover:#34233f; --muted:#6e5668;
 }
 
-/* Dunkel — neutral dunkel */
+/* Dunkel — Linear/Vercel: neutral, fast schwarz, Indigo-Akzent */
 :root[data-theme="dunkel"]{
-  --bg:#15171a; --panel:#1e2125; --ink:#e7e9ec; --ink-soft:#9aa0a8;
-  --line:#33373d; --line-soft:#292d33; --accent:#34c771; --accent-soft:#1d3a2a;
-  --green:#34c771; --green-soft:#1d3a2a; --amber:#e0a93c; --amber-soft:#3d3220;
-  --blue:#5b9bf0; --blue-soft:#1f2f48; --red:#f0606e; --red-soft:#3d2329;
-  --grey:#8a9099; --grey-soft:#2a2e34;
-  --side-bg:#0f1113; --side-text:#e7e9ec; --side-text-soft:#888e96; --side-active-text:#fff;
-  --dot-rgb:231,233,236; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.45);
-  --th-swatch:#34c771;
-  --thead-bg:#23272d; --row-hover:#262b31; --input-bg:#191c20; --ghost-hover:#262b31; --muted:#5f656d;
+  --bg:#08080a; --panel:#111113; --ink:#ededed; --ink-soft:#8a8a8e;
+  --line:#2a2a2e; --line-soft:#202022; --accent:#5e6ad2; --accent-soft:#232544;
+  --green:#22c55e; --green-soft:#123420; --amber:#eab308; --amber-soft:#3a3110;
+  --blue:#3b82f6; --blue-soft:#16243f; --violet:#a855f7; --violet-soft:#2c1d3f;
+  --red:#ef4444; --red-soft:#3a1d1d; --grey:#71717a; --grey-soft:#26262a;
+  --side-bg:#050506; --side-text:#ededed; --side-text-soft:#7a7a7e; --side-active-text:#fff;
+  --dot-rgb:237,237,237; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.45);
+  --th-swatch:#5e6ad2;
+  --thead-bg:#161618; --row-hover:#1a1a1d; --input-bg:#161618; --ghost-hover:#1a1a1d; --muted:#55555a;
 }
 
-/* Cyberpunk — dunkel mit Neon */
+/* Cyberpunk — dunkel mit Neon (Cyan/Magenta) */
 :root[data-theme="cyberpunk"]{
-  --bg:#0d0f1a; --panel:#15172a; --ink:#ecf2ff; --ink-soft:#8b93c4;
-  --line:#2a2e52; --line-soft:#20243f; --accent:#00e5ff; --accent-soft:#0c3a44;
-  --green:#39ff14; --green-soft:#13361a; --amber:#ffe600; --amber-soft:#3a3608;
-  --blue:#00e5ff; --blue-soft:#0c3a44; --red:#ff2e88; --red-soft:#3d1330;
-  --grey:#8b93c4; --grey-soft:#222648;
-  --side-bg:#080a14; --side-text:#ecf2ff; --side-text-soft:#7b83b4; --side-active-text:#0d0f1a;
-  --dot-rgb:0,229,255; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(255,46,136,.12);
-  --th-swatch:#00e5ff;
-  --thead-bg:#1b1e38; --row-hover:#1f2342; --input-bg:#10122a; --ghost-hover:#1f2342; --muted:#5a6196;
+  --bg:#0a0a12; --panel:#121220; --ink:#e6f7ff; --ink-soft:#8b8bb0;
+  --line:#2a2a45; --line-soft:#1f1f38; --accent:#0abdc6; --accent-soft:#0a3338;
+  --green:#39ff14; --green-soft:#123610; --amber:#f9f871; --amber-soft:#38380f;
+  --blue:#18e0ff; --blue-soft:#0a3344; --violet:#b14aff; --violet-soft:#2a1340;
+  --red:#ff2e63; --red-soft:#3d1326; --grey:#6c7086; --grey-soft:#20223a;
+  --side-bg:#06060d; --side-text:#e6f7ff; --side-text-soft:#7b7ba0; --side-active-text:#0a0a12;
+  --dot-rgb:10,189,198; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(234,0,217,.12);
+  --th-swatch:#0abdc6;
+  --thead-bg:#16162a; --row-hover:#1a1a30; --input-bg:#0e0e1c; --ghost-hover:#1a1a30; --muted:#55557a;
+}
+
+/* Catppuccin Mocha — Pastell-Dark (verifizierte Palette) */
+:root[data-theme="mocha"]{
+  --bg:#181825; --panel:#1e1e2e; --ink:#cdd6f4; --ink-soft:#a6adc8;
+  --line:#45475a; --line-soft:#313244; --accent:#cba6f7; --accent-soft:#2e2640;
+  --green:#a6e3a1; --green-soft:#20351f; --amber:#f9e2af; --amber-soft:#3a3520;
+  --blue:#89b4fa; --blue-soft:#1c2a45; --violet:#cba6f7; --violet-soft:#2e2640;
+  --red:#f38ba8; --red-soft:#3d2230; --grey:#9399b2; --grey-soft:#26283a;
+  --side-bg:#11111b; --side-text:#cdd6f4; --side-text-soft:#a6adc8; --side-active-text:#1e1e2e;
+  --dot-rgb:205,214,244; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.4);
+  --th-swatch:#cba6f7;
+  --thead-bg:#2a2b3c; --row-hover:#313244; --input-bg:#181825; --ghost-hover:#313244; --muted:#5b5d77;
+}
+
+/* Tokyo Night — blau-dominant Dark (verifizierte Palette) */
+:root[data-theme="tokyo"]{
+  --bg:#1a1b26; --panel:#1f2335; --ink:#c0caf5; --ink-soft:#8089b3;
+  --line:#3b4261; --line-soft:#2a2f44; --accent:#7aa2f7; --accent-soft:#1f2b48;
+  --green:#9ece6a; --green-soft:#213218; --amber:#e0af68; --amber-soft:#3a2f1a;
+  --blue:#7aa2f7; --blue-soft:#1f2b48; --violet:#bb9af7; --violet-soft:#2c2440;
+  --red:#f7768e; --red-soft:#3a1f2a; --grey:#565f89; --grey-soft:#242838;
+  --side-bg:#16161e; --side-text:#c0caf5; --side-text-soft:#7982a8; --side-active-text:#1a1b26;
+  --dot-rgb:192,202,245; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.45);
+  --th-swatch:#7aa2f7;
+  --thead-bg:#232846; --row-hover:#292e42; --input-bg:#1a1b26; --ghost-hover:#292e42; --muted:#4a4f6a;
+}
+
+/* Dracula — Klassiker Dark (verifizierte Palette) */
+:root[data-theme="dracula"]{
+  --bg:#282a36; --panel:#2e2f3e; --ink:#f8f8f2; --ink-soft:#9aa0c0;
+  --line:#44475a; --line-soft:#383a4a; --accent:#bd93f9; --accent-soft:#332a47;
+  --green:#50fa7b; --green-soft:#1d3a26; --amber:#f1fa8c; --amber-soft:#3a3c1e;
+  --blue:#8be9fd; --blue-soft:#173740; --violet:#bd93f9; --violet-soft:#332a47;
+  --red:#ff5555; --red-soft:#3d1f1f; --grey:#7c8ac4; --grey-soft:#25262f;
+  --side-bg:#21222c; --side-text:#f8f8f2; --side-text-soft:#7884b8; --side-active-text:#282a36;
+  --dot-rgb:248,248,242; --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.45);
+  --th-swatch:#bd93f9;
+  --thead-bg:#3a3c4e; --row-hover:#44475a; --input-bg:#282a36; --ghost-hover:#44475a; --muted:#6272a4;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}

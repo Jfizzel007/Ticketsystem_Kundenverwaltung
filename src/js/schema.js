@@ -10,8 +10,8 @@
 export const STATUS = [
   { id: 'neu',        label: 'Neu',          color: 'var(--grey)',   soft: 'var(--grey-soft)' },
   { id: 'onboarding', label: 'Onboarding',   color: 'var(--blue)',   soft: 'var(--blue-soft)' },
-  { id: 'umsetzung',  label: 'In Umsetzung', color: 'var(--accent)', soft: 'var(--accent-soft)' },
-  { id: 'test',       label: 'Test',         color: 'var(--amber)',  soft: 'var(--amber-soft)' },
+  { id: 'umsetzung',  label: 'In Umsetzung', color: 'var(--amber)',   soft: 'var(--amber-soft)' },
+  { id: 'test',       label: 'Test',         color: 'var(--violet)', soft: 'var(--violet-soft)' },
   { id: 'live',       label: 'Live',         color: 'var(--green)',  soft: 'var(--green-soft)' },
   { id: 'onhold',     label: 'On Hold',      color: 'var(--grey)',   soft: 'var(--grey-soft)' },
 ];
@@ -32,9 +32,9 @@ export const PROG = [
 ];
 
 export const PRIO = {
-  hoch:    { label: 'Hoch',    color: 'var(--accent)', soft: 'var(--accent-soft)', rank: 0 },
-  mittel:  { label: 'Mittel',  color: 'var(--amber)',  soft: 'var(--amber-soft)',  rank: 1 },
-  niedrig: { label: 'Niedrig', color: 'var(--grey)',   soft: 'var(--grey-soft)',   rank: 2 },
+  hoch:    { label: 'Hoch',    color: 'var(--red)',   soft: 'var(--red-soft)',   rank: 0 },
+  mittel:  { label: 'Mittel',  color: 'var(--amber)', soft: 'var(--amber-soft)', rank: 1 },
+  niedrig: { label: 'Niedrig', color: 'var(--green)', soft: 'var(--green-soft)', rank: 2 },
 };
 
 // --- Default-Werte je Feld (für „Neuer Kunde") ---
