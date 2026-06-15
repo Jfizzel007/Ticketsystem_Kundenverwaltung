@@ -904,9 +904,16 @@ $('f_save').onclick = async () => {
   toast(id ? 'Gespeichert' : 'Kunde angelegt');
 };
 
+// Kunden löschen — bewusst zweistufig (Doppelsicherung gegen Versehen):
+// Stufe 1 = Warnung bestätigen, Stufe 2 = Kundennamen exakt eintippen.
 $('f_delete').onclick = async () => {
   const id = F('id').value;
-  if (!confirm('Diesen Kunden wirklich löschen?')) return;
+  const k = kunden.find(x => x.id === id);
+  const name = (k && k.kunde) ? k.kunde : '';
+  if (!confirm(`„${name || 'Dieser Kunde'}" endgültig löschen?\n\nAlle Stammdaten, Gespräche und To-dos dieses Kunden gehen UNWIDERRUFLICH verloren.`)) return;
+  const typed = prompt(`Sicherheitsabfrage: zum endgültigen Löschen den Kundennamen exakt eingeben:\n\n${name}`);
+  if (typed === null) return;                                          // in der 2. Stufe abgebrochen
+  if (typed.trim() !== (name || '').trim()) { toast('Name stimmt nicht — Löschen abgebrochen'); return; }
   await store.deleteKunde(id);
   $('ov').classList.remove('show');
   await refresh();
