@@ -190,6 +190,9 @@ function renderKundeSeite() {
   const verlaufHtml = gesprSorted.length
     ? gesprSorted.map(g => `<div class="gev"><div class="gd">${fmtD(g.datum)} <span class="gch">${find(KANAL, g.kanal).icon} ${esc(find(KANAL, g.kanal).label)}</span></div><div class="gt">${esc(g.text)}</div></div>`).join('')
     : '<div class="kplaceholder">Noch keine Gespräche erfasst.</div>';
+  const todosHtml = (k.todos || []).length
+    ? (k.todos).map((t, i) => `<label class="todo ${t.erledigt ? 'done' : ''}"><input type="checkbox" ${t.erledigt ? 'checked' : ''} data-ti="${i}"><span>${esc(t.text)}</span></label>`).join('')
+    : '<div class="kplaceholder">Noch keine Aufgaben.</div>';
   $('view-kunde').innerHTML = `
     <button class="kback" id="kback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="15 18 9 12 15 6"/></svg>Zurück zur Übersicht</button>
     <div class="khead"><h2>${esc(k.kunde) || '—'}</h2>${pill(STATUS, k.status)}</div>
@@ -220,8 +223,10 @@ function renderKundeSeite() {
           }).join('');
           return grp + '<div class="kdgrid" style="margin-top:12px">' + lang + '</div>';
         })()}</div>
-        <div class="kbox"><h4>Aufgaben (To-dos) <span class="cnt">${(k.todos || []).length}</span></h4>
-          <div class="kplaceholder">— folgt —</div></div>
+        <div class="kbox"><h4>Aufgaben (To-dos) <span class="cnt">${(k.todos||[]).length}</span></h4>
+          <div class="tdlist">${todosHtml}</div>
+          <div class="tdadd"><input id="tdnew" placeholder="Neue Aufgabe …"><button class="btn" id="tdadd">+ Hinzufügen</button></div>
+        </div>
       </div>
     </div>`;
   $('kback').onclick = () => { location.hash = ''; };
@@ -238,10 +243,32 @@ function renderKundeSeite() {
     if (!text) { $('gtext').classList.add('invalid'); $('gtext').focus(); toast('Bitte eine Notiz eingeben'); return; }
     const k = kunden.find(x => x.id === currentKundeId);
     if (!k) return;
+    $('gsave').disabled = true;                       // Doppelklick-Schutz (Re-Render ersetzt den Button)
     const updated = { ...k, gespraeche: [...(k.gespraeche || []), { datum, kanal: selKanal, text }] };
     await store.saveKunde(updated);
     await refresh();           // re-rendert die Kunden-Seite (currentKundeId bleibt gesetzt)
     toast('Eintrag gespeichert');
+  };
+  // To-do abhaken (über den Store)
+  $('view-kunde').querySelectorAll('input[data-ti]').forEach(cb => cb.onchange = async () => {
+    const i = +cb.dataset.ti;
+    const k = kunden.find(x => x.id === currentKundeId);
+    if (!k || !k.todos[i]) return;
+    const todos = k.todos.map((t, idx) => idx === i ? { ...t, erledigt: cb.checked } : t);
+    await store.saveKunde({ ...k, todos });
+    await refresh();
+  });
+  // Neues To-do hinzufügen
+  $('tdnew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('tdadd').click(); } };
+  $('tdadd').onclick = async () => {
+    const text = $('tdnew').value.trim();
+    if (!text) { $('tdnew').classList.add('invalid'); $('tdnew').focus(); toast('Bitte eine Aufgabe eingeben'); return; }
+    const k = kunden.find(x => x.id === currentKundeId);
+    if (!k) return;
+    $('tdadd').disabled = true;                       // Doppelklick-Schutz (Re-Render ersetzt den Button)
+    await store.saveKunde({ ...k, todos: [...(k.todos || []), { text, erledigt: false }] });
+    await refresh();
+    toast('Aufgabe hinzugefügt');
   };
 }
 function applyRoute() {
