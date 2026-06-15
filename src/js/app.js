@@ -60,6 +60,9 @@ document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
 
 // --- Suche & Filter: bei Eingabe Karten neu rendern ---
 ['search', 'fStatus', 'fVer', 'fLand'].forEach(id => $(id).addEventListener('input', renderCards));
+// --- Sortierung: Feld-Dropdown + Richtungs-Umschalter ---
+$('fSort').onchange = () => { sortKey = $('fSort').value; renderCards(); };
+$('sortDirBtn').onclick = () => { sortDir *= -1; $('sortDirBtn').textContent = sortDir > 0 ? '↑' : '↓'; renderCards(); };
 
 // --- Statistik-Leiste ---
 function renderStats() {
@@ -109,10 +112,23 @@ function refreshFilters() {
 // Status-Filter einmalig aus dem Schema befüllen.
 $('fStatus').innerHTML = '<option value="">Alle Status</option>' + STATUS.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
 
-// --- Sortierung ---
-// Karten nach NR aufsteigend (Default). Ein Sortier-UI ist Backlog (PLAN).
+// --- Sortierung (über das Toolbar-Dropdown gesteuert) ---
+let sortKey = 'nr', sortDir = 1;   // 1 = aufsteigend, -1 = absteigend
+const statusRank = s => { const i = STATUS.findIndex(x => x.id === s); return i < 0 ? 99 : i; };
 function sortRows(rows) {
-  return rows.sort((a, b) => (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0));
+  return rows.sort((a, b) => {
+    let r;
+    if (sortKey === 'nr') r = (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0);
+    else if (sortKey === 'prio') r = (PRIO[a.prio]?.rank ?? 9) - (PRIO[b.prio]?.rank ?? 9);
+    else if (sortKey === 'status') r = statusRank(a.status) - statusRank(b.status);
+    else if (sortKey === 'naechster') {
+      const x = a.naechster || '', y = b.naechster || '';
+      if (x && y) r = x.localeCompare(y);
+      else if (!x && !y) r = 0;
+      else return x ? -1 : 1;   // Einträge OHNE Termin immer ans Ende (richtungsunabhängig)
+    } else r = String(a[sortKey] ?? '').localeCompare(String(b[sortKey] ?? ''), 'de');
+    return r * sortDir;
+  });
 }
 
 // Durchsuchbarer Text eines Kunden: Stammfelder (Strings) + Gesprächsnotizen + To-do-Texte.

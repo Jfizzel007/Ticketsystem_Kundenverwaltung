@@ -48,6 +48,14 @@
         <select class="filter" id="fStatus"><option value="">Alle Status</option></select>
         <select class="filter" id="fVer"><option value="">Alle Verantwortlichen</option></select>
         <select class="filter" id="fLand"><option value="">Alle Länder</option></select>
+        <select class="filter" id="fSort" title="Sortieren nach">
+          <option value="nr">Sortierung: NR</option>
+          <option value="kunde">Sortierung: Name</option>
+          <option value="status">Sortierung: Status</option>
+          <option value="prio">Sortierung: Priorität</option>
+          <option value="naechster">Sortierung: Nächster Termin</option>
+        </select>
+        <button class="sortdir" id="sortDirBtn" title="Sortierrichtung umschalten">↑</button>
       </div>
       <div class="cards" id="cards"></div>
     </section>
