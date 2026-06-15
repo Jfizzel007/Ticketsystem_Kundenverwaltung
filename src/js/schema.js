@@ -31,6 +31,14 @@ export const PROG = [
   { id: 'na',     label: 'n. a.',     color: 'var(--grey)',  soft: 'var(--grey-soft)' },
 ];
 
+// Kommunikationskanäle für Gesprächsnotizen.
+export const KANAL = [
+  { id: 'telefon', label: 'Telefon', icon: '📞' },
+  { id: 'teams',   label: 'Teams',   icon: '💻' },
+  { id: 'vorort',  label: 'Vor Ort', icon: '📍' },
+  { id: 'email',   label: 'E-Mail',  icon: '✉' },
+];
+
 export const PRIO = {
   hoch:    { label: 'Hoch',    color: 'var(--red)',   soft: 'var(--red-soft)',   rank: 0 },
   mittel:  { label: 'Mittel',  color: 'var(--amber)', soft: 'var(--amber-soft)', rank: 1 },
@@ -46,6 +54,11 @@ export const DEFAULTS = {
   bpmn: 'offen',
   prio: 'mittel',
 };
+
+// --- Listen-Felder pro Kunde (keine Tabellenspalte; Default = leeres Array) ---
+// gespraeche: [{ datum:'YYYY-MM-DD', kanal:'telefon'|'teams'|'vorort'|'email', text:string }]
+// todos:      [{ text:string, erledigt:boolean }]
+export const LIST_FIELDS = ['gespraeche', 'todos'];
 
 // --- Tabellenspalten (Reihenfolge & Umfang = CLAUDE.md §2) ---
 // k: Feldschlüssel | l: Spaltenlabel
