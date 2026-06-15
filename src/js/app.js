@@ -202,10 +202,12 @@ function renderCards() {
   const t = today();
   el.innerHTML = rows.map((k, idx) => {
     const over = k.naechster && k.naechster < t && k.status !== 'live';
-    const masked = privacy && k.id !== revealedId;   // im Kundenmodus alles außer der aufgedeckten Karte
+    const masked = privacy && k.id !== revealedId;     // im Kundenmodus alles außer der aufgedeckten Karte
+    const revealed = privacy && k.id === revealedId;   // aufgedeckt → Klick öffnet, ✕ verbirgt wieder
     const name = masked ? `Kunde #${esc(k.nr || (idx + 1))}` : (esc(k.kunde) || '—');
     const sub = [k.ap, k.land, k.erp].filter(Boolean).map(esc).join(' · ') || '—';
-    return `<div class="card ${masked ? 'blur' : ''}" data-id="${k.id}">
+    return `<div class="card ${masked ? 'blur' : ''} ${revealed ? 'revealed' : ''}" data-id="${k.id}">
+      ${revealed ? '<button class="cardhide" type="button" title="Wieder verbergen">✕</button>' : ''}
       <div class="crow1">${pill(STATUS, k.status)}${prioPill(k.prio)}</div>
       <h3 class="cname">${name}</h3>
       <div class="csub">${sub}</div>
@@ -217,13 +219,21 @@ function renderCards() {
     </div>`;
   }).join('');
   el.querySelectorAll('.card').forEach(c => c.onclick = () => {
-    if (privacy) {
-      // Kundenmodus: Klick deckt genau diese Karte auf (erneuter Klick = wieder zu), KEINE Navigation
-      revealedId = (revealedId === c.dataset.id) ? null : c.dataset.id;
-      renderCards();
+    const id = c.dataset.id;
+    if (!privacy) { location.hash = 'kunde-' + id; return; }
+    if (revealedId === id) {
+      location.hash = 'kunde-' + id;            // bereits aufgedeckt → öffnen (damit arbeiten)
     } else {
-      location.hash = 'kunde-' + c.dataset.id;
+      revealedId = id;                          // aufdecken (immer nur EINE Karte)
+      renderCards();
+      toast('Aufgedeckt — erneut klicken zum Öffnen');
     }
+  });
+  // ✕ auf der aufgedeckten Karte: wieder verbergen (ohne zu öffnen)
+  el.querySelectorAll('.card .cardhide').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    revealedId = null;
+    renderCards();
   });
 }
 
@@ -235,6 +245,7 @@ function togglePrivacy() {
     $('privBtn').classList.toggle('on', privacy);
     $('privBtn').setAttribute('aria-pressed', privacy ? 'true' : 'false');
   }
+  $('stats').classList.toggle('priv-blur', privacy);   // KPI-Zahlen oben mit unkenntlich machen
   renderCards();
   toast(privacy ? 'Kundenmodus an — Karten unkenntlich' : 'Kundenmodus aus');
 }
