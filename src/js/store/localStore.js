@@ -2,7 +2,18 @@
 // Alle Methoden sind async, damit der spätere Supabase-Umstieg app.js nicht berührt.
 // Daten liegen als ein JSON-Objekt { kunden: Kunde[] } unter EINEM Key.
 
+import { LIST_FIELDS } from '../schema.js';
+
 const STORE_KEY = 'werkbank_v2';
+
+// Stellt sicher, dass alle Listen-Felder (gespraeche, todos) immer Arrays sind.
+// Deckt fehlendes Feld UND falschen Typ (null, string, …) ab.
+function normalize(kunde) {
+  for (const f of LIST_FIELDS) {
+    if (!Array.isArray(kunde[f])) kunde[f] = [];
+  }
+  return kunde;
+}
 
 function read() {
   try {
@@ -43,11 +54,12 @@ function seedDemoIfFirstStart() {
 seedDemoIfFirstStart();
 
 export async function listKunden() {
-  return read().kunden;
+  return read().kunden.map(normalize);
 }
 
 export async function getKunde(id) {
-  return read().kunden.find(k => k.id === id) || null;
+  const k = read().kunden.find(k => k.id === id);
+  return k ? normalize(k) : null;
 }
 
 // Anlegen ODER aktualisieren — die id entscheidet.
@@ -56,11 +68,11 @@ export async function saveKunde(kunde) {
   if (kunde.id) {
     const i = data.kunden.findIndex(k => k.id === kunde.id);
     if (i === -1) throw new Error(`Kunde ${kunde.id} nicht gefunden.`);
-    data.kunden[i] = kunde;
+    data.kunden[i] = normalize(kunde);
   } else {
     // NR automatisch hochzählen, aber eine bereits gesetzte NR respektieren (überschreibbar).
     const nr = (kunde.nr === '' || kunde.nr == null) ? String(nextNr(data.kunden)) : kunde.nr;
-    kunde = { ...kunde, id: uid(), nr };
+    kunde = normalize({ ...kunde, id: uid(), nr });
     data.kunden.push(kunde);
   }
   write(data);
