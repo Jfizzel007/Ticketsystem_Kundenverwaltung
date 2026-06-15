@@ -45,9 +45,35 @@ function seedDemoIfFirstStart() {
   if (localStorage.getItem(STORE_KEY) !== null) return;
   const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   write({ kunden: [
-    { id: uid(), nr: '1', kunde: 'Mustermann Logistik (Demo)', verantwortlich: 'A. Berger', status: 'umsetzung', ap: 'Frau Schulz', kanal: '+49 30 23125 456', letzter: day(0), naechster: day(2), sw: 'einrichtung', importer: 'arbeit', bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog', prio: 'hoch', erp: 'SAP', land: 'DE', notizen: 'Demo-Datensatz – jederzeit löschbar. Anbindung Lagersystem priorisiert.', userstory: 'US-204 Wareneingang automatisieren' },
-    { id: uid(), nr: '2', kunde: 'Café Sonnenschein (Demo)', verantwortlich: 'T. Klein', status: 'onboarding', ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(-5), naechster: day(-1), sw: 'nicht', importer: 'offen', bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT', notizen: 'Demo-Datensatz – jederzeit löschbar. Reservierungstool gewünscht.', userstory: '' },
-    { id: uid(), nr: '3', kunde: 'Schneider GmbH (Demo)', verantwortlich: 'A. Berger', status: 'live', ap: 'P. Schneider', kanal: '+49 89 99998 654', letzter: day(-12), naechster: '', sw: 'laeuft', importer: 'fertig', bpmn: 'fertig', lagerort: 'Cloud / EU', prio: 'niedrig', erp: 'Odoo', land: 'CH', notizen: 'Demo-Datensatz – jederzeit löschbar. Läuft stabil, Support-Vertrag aktiv.', userstory: '—' },
+    { id: uid(), nr: '1', kunde: 'Mustermann Logistik (Demo)', verantwortlich: 'A. Berger', status: 'umsetzung', ap: 'Frau Schulz', kanal: '+49 30 23125 456', letzter: day(0), naechster: day(2), sw: 'einrichtung', importer: 'arbeit', bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog', prio: 'hoch', erp: 'SAP', land: 'DE', notizen: 'Demo-Datensatz – jederzeit löschbar. Anbindung Lagersystem priorisiert.', userstory: 'US-204 Wareneingang automatisieren',
+      gespraeche: [
+        { datum: day(-7), kanal: 'telefon', text: 'Kick-off zur Lagersystem-Anbindung. Frau Schulz bestätigt, dass der Wareneingangs-Prozess bis Ende des Monats abgebildet sein soll. Mapping-Dokument wird von ihr bis Freitag geliefert.' },
+        { datum: day(0),  kanal: 'teams',   text: 'Status-Call: Import-Konfiguration zu 70 % fertig. Offene Frage zu Chargen-Nummern — Klärung intern läuft, nächster Termin in 2 Tagen.' },
+      ],
+      todos: [
+        { text: 'Mapping-Dokument von Frau Schulz einholen', erledigt: true },
+        { text: 'Chargen-Nummern-Logik im Importer umsetzen', erledigt: false },
+      ],
+    },
+    { id: uid(), nr: '2', kunde: 'Café Sonnenschein (Demo)', verantwortlich: 'T. Klein', status: 'onboarding', ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(-5), naechster: day(-1), sw: 'nicht', importer: 'offen', bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT', notizen: 'Demo-Datensatz – jederzeit löschbar. Reservierungstool gewünscht.', userstory: '',
+      gespraeche: [
+        { datum: day(-5), kanal: 'email', text: 'Tom Klein fragt nach dem Stand des Reservierungs-Moduls. Hat Beispiel-Screenshots aus einem anderen System geschickt, die als Vorlage dienen sollen. Antwort: Anforderungsanalyse diese Woche.' },
+      ],
+      todos: [
+        { text: 'Anforderungsanalyse Reservierungstool abschließen', erledigt: false },
+        { text: 'Termin für Onboarding-Workshop vereinbaren', erledigt: false },
+      ],
+    },
+    { id: uid(), nr: '3', kunde: 'Schneider GmbH (Demo)', verantwortlich: 'A. Berger', status: 'live', ap: 'P. Schneider', kanal: '+49 89 99998 654', letzter: day(-12), naechster: '', sw: 'laeuft', importer: 'fertig', bpmn: 'fertig', lagerort: 'Cloud / EU', prio: 'niedrig', erp: 'Odoo', land: 'CH', notizen: 'Demo-Datensatz – jederzeit löschbar. Läuft stabil, Support-Vertrag aktiv.', userstory: '—',
+      gespraeche: [
+        { datum: day(-12), kanal: 'vorort', text: 'Quartalstreffen bei Schneider GmbH. System läuft stabil, keine offenen Fehler. P. Schneider wünscht im nächsten Quartal ein kurzes Reporting-Feature — wird als Wunsch notiert, kein akuter Bedarf.' },
+        { datum: day(-30), kanal: 'telefon', text: 'Kurzer Support-Call: Benutzer konnte sich nicht einloggen — Passwort-Reset erledigt. Keine systemischen Probleme.' },
+      ],
+      todos: [
+        { text: 'Reporting-Feature für Q3 bewerten und schätzen', erledigt: false },
+        { text: 'Support-Vertrag für nächstes Jahr verlängern', erledigt: true },
+      ],
+    },
   ] });
 }
 
