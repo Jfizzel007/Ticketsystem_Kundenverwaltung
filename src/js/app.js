@@ -27,6 +27,7 @@ let privacy = false;         // Kundenmodus: Karten unkenntlich (Blur + Namens-P
 let revealedId = null;       // im Kundenmodus aktuell aufgedeckte Karte (immer nur EINE)
 let gMode = 'notiz';         // Eingabemodus Gesprächsverlauf: 'notiz' | 'qa' (Frage & Antwort)
 let qaOpenId = null;         // id des aufgeklappten Frage/Antwort-Eintrags (oder null)
+let heuteFragenOpen = new Set();   // im „Heute"-Cockpit aufgeklappte Kunden-Fragengruppen (Kunden-ids)
 
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
@@ -746,11 +747,13 @@ function renderHeute() {
   }));
   ueberTodos.sort((a, b) => a.faellig.localeCompare(b.faellig));
 
-  // Offene Fragen (kundenübergreifend): Q&A-Fragen mit Text, aber ohne Antwort.
-  const offeneFragen = [];
-  kunden.forEach(k => (k.gespraeche || []).forEach(g => (g.qa || []).forEach(p => {
-    if (p.frage && p.frage.trim() && !(p.antwort && p.antwort.trim())) offeneFragen.push({ k, frage: p.frage });
-  })));
+  // Offene Fragen JE KUNDE gruppieren (aufklappbar) — sonst werden es bei vielen Kunden zu viele Zeilen.
+  const fragenProKunde = kunden.map(k => {
+    const alle = (k.gespraeche || []).flatMap(g => (g.qa || []).filter(p => p.frage && p.frage.trim()));
+    const offen = alle.filter(p => !(p.antwort && p.antwort.trim()));
+    return { k, offen, total: alle.length };
+  }).filter(x => x.offen.length).sort((a, b) => b.offen.length - a.offen.length);
+  const offeneFragenGesamt = fragenProKunde.reduce((n, x) => n + x.offen.length, 0);
 
   const terminRow = (k, over) => {
     const [, m, d] = k.naechster.split('-');
@@ -764,17 +767,19 @@ function renderHeute() {
       <div class="ckbul">○</div>
       <div class="bd"><div class="ti">${esc(it.text)}</div><div class="in">${esc(it.k.kunde || '—')}${it.faellig ? ' · ' + (over ? '⚠ ' : '') + fmtD(it.faellig) : ''}</div></div>
     </div>`;
-  const frageRow = it => `<div class="ckrow" data-id="${it.k.id}">
-      <div class="ckbul">❓</div>
-      <div class="bd"><div class="ti">${esc(it.frage)}</div><div class="in">${esc(it.k.kunde || '—')}</div></div>
-    </div>`;
+  const fragenGroup = x => {
+    const open = heuteFragenOpen.has(x.k.id);
+    const head = `<div class="ckqhead" data-ckq="${x.k.id}"><span class="ckqarrow">${open ? '▾' : '▸'}</span><span class="ckqname">${esc(x.k.kunde || '—')}</span><span class="ckqcount">${x.offen.length}/${x.total} Fragen offen</span></div>`;
+    const body = open ? `<div class="ckqlist">${x.offen.map(p => `<div class="ckqitem" data-id="${x.k.id}">❓ ${esc(p.frage)}</div>`).join('')}</div>` : '';
+    return `<div class="ckqgroup ${open ? 'open' : ''}">${head}${body}</div>`;
+  };
   const block = (titel, n, inner, warn) =>
     `<div class="ckblock"><div class="ckhead ${warn ? 'warn' : ''}">${titel} <span class="cnt">${n}</span></div><div class="term-list">${inner}</div></div>`;
 
   const parts = [];
   if (ueberfaellig.length) parts.push(block('Überfällige Termine', ueberfaellig.length, ueberfaellig.map(k => terminRow(k, true)).join(''), true));
   if (heuteTermine.length) parts.push(block('Heute fällige Termine', heuteTermine.length, heuteTermine.map(k => terminRow(k, false)).join('')));
-  if (offeneFragen.length) parts.push(block('Offene Fragen', offeneFragen.length, offeneFragen.map(frageRow).join('')));
+  if (fragenProKunde.length) parts.push(block('Offene Fragen', offeneFragenGesamt, fragenProKunde.map(fragenGroup).join('')));
   if (ueberTodos.length) parts.push(block('Überfällige Aufgaben', ueberTodos.length, ueberTodos.map(it => todoRow(it, true)).join(''), true));
   if (heuteTodos.length) parts.push(block('Heute fällige Aufgaben', heuteTodos.length, heuteTodos.map(it => todoRow(it, false)).join('')));
   if (offeneTodos.length) parts.push(block('Offene Aufgaben (ohne Termin)', offeneTodos.length, offeneTodos.map(it => todoRow(it, false)).join('')));
@@ -786,6 +791,12 @@ function renderHeute() {
   }
   el.innerHTML = parts.join('');
   el.querySelectorAll('[data-id]').forEach(r => r.onclick = () => { location.hash = 'kunde-' + r.dataset.id; });
+  // Fragen-Dropdown je Kunde auf-/zuklappen
+  el.querySelectorAll('[data-ckq]').forEach(h => h.onclick = () => {
+    const id = h.dataset.ckq;
+    if (heuteFragenOpen.has(id)) heuteFragenOpen.delete(id); else heuteFragenOpen.add(id);
+    renderHeute();
+  });
 }
 
 // --- Termine ---
