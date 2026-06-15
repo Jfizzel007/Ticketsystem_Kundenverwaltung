@@ -364,6 +364,33 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 .evbtn{all:unset;cursor:pointer;font-size:12px;line-height:1;padding:3px 5px;border-radius:6px;color:var(--ink-soft)}
 .evbtn:hover{background:var(--accent-soft);color:var(--accent)}
 .todo .evact{margin-left:auto}
+
+/* Frage & Antwort — Modus-Umschalter */
+.gmode{display:inline-flex;gap:4px;background:var(--input-bg);border:1px solid var(--line);border-radius:9px;padding:3px;width:max-content}
+.gmodebtn{all:unset;cursor:pointer;font-size:12.5px;font-weight:500;color:var(--ink-soft);padding:5px 12px;border-radius:7px;transition:.12s}
+.gmodebtn:hover{color:var(--ink)}
+.gmodebtn.on{background:var(--accent);color:#fff}
+
+/* Frage & Antwort — Editor (Eingabe) */
+.qaeditor{display:flex;flex-direction:column;gap:8px}
+.qarow{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:8px;align-items:center}
+.qanum{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--ink-soft);min-width:20px;text-align:right}
+.qarow input{font-family:inherit;font-size:13.5px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--input-bg);color:var(--ink);min-width:0}
+.qarow input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.qaadd{color:var(--accent);width:max-content}
+
+/* Frage & Antwort — Listen-Eintrag */
+.gev.qa{padding:0;border-left-color:var(--blue)}
+.qatoggle{cursor:pointer;padding:12px 15px;display:block}
+.gev.qa .gd{margin-bottom:0}
+.qaprev{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.qachip{font-size:12px;color:var(--ink-soft);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:3px 8px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qachip.more{color:var(--accent)}
+.qaexpand{margin-left:auto;color:var(--ink-soft);font-size:12px}
+.qagrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:10px;background:var(--line);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.qahd{background:var(--panel);font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);padding:6px 10px;font-weight:600}
+.qacell{background:var(--input-bg);padding:8px 10px;font-size:13.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.qacell.qf{font-weight:500}
 .todo.editing{gap:8px;padding:6px 0}
 .tdedit{flex:1;font-family:inherit;font-size:14px;padding:5px 8px;border-radius:7px;border:1px solid var(--accent);background:var(--input-bg);color:var(--ink)}
 .tdedit:focus{outline:none;box-shadow:0 0 0 3px var(--accent-soft)}

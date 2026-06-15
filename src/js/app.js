@@ -25,6 +25,8 @@ let editGespraechIdx = null; // Original-Index des gerade bearbeiteten Gespräch
 let editTodoIdx = null;      // Original-Index des gerade bearbeiteten To-dos (oder null)
 let privacy = false;         // Kundenmodus: Karten unkenntlich (Blur + Namens-Platzhalter)
 let revealedId = null;       // im Kundenmodus aktuell aufgedeckte Karte (immer nur EINE)
+let gMode = 'notiz';         // Eingabemodus Gesprächsverlauf: 'notiz' | 'qa' (Frage & Antwort)
+let qaOpenIdx = null;        // aktuell aufgeklappter Frage/Antwort-Eintrag (Original-Index) oder null
 
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
@@ -160,9 +162,12 @@ function sortRows(rows) {
 // Bewusst NICHT Object.values (würde gespraeche/todos als "[object Object]" einschließen).
 function searchHay(k) {
   const parts = FIELDS.map(f => k[f]).filter(v => typeof v === 'string');
-  (k.gespraeche || []).forEach(g => { parts.push(g.text, g.datum); });
+  (k.gespraeche || []).forEach(g => {
+    parts.push(g.text, g.datum);
+    (g.qa || []).forEach(p => parts.push(p.frage, p.antwort));
+  });
   (k.todos || []).forEach(t => parts.push(t.text));
-  return parts.join(' ').toLowerCase();
+  return parts.filter(Boolean).join(' ').toLowerCase();
 }
 
 // Serialisiert Store-Schreibzugriffe: jeder Vorgang liest den FRISCHEN Stand aus dem Store, bevor er
@@ -265,6 +270,21 @@ const STAMM_GROUPS = [
 ];
 const STAMM_LONG = ['lagerort', 'userstory', 'notizen'];
 
+// Eine Zeile im Frage/Antwort-Editor (Nummer wird beim Rendern/Umnummerieren gesetzt).
+function qaRowHtml(frage = '', antwort = '') {
+  return `<div class="qarow">
+    <span class="qanum"></span>
+    <input class="qafrage" placeholder="Frage …" value="${esc(frage)}">
+    <input class="qaantwort" placeholder="Antwort …" value="${esc(antwort)}">
+    <button class="qadel evbtn" type="button" title="Zeile entfernen">✕</button>
+  </div>`;
+}
+// Nummeriert die Zeilen im Frage/Antwort-Editor neu durch (1., 2., 3., …).
+function qaRenumber() {
+  const ed = $('qaeditor');
+  if (ed) ed.querySelectorAll('.qarow .qanum').forEach((el, i) => { el.textContent = (i + 1) + '.'; });
+}
+
 // --- Kunden-Seite (Einzelansicht), per Hash geroutet ---
 function showKundeSeite(id) {
   const k = kunden.find(x => x.id === id);
@@ -273,6 +293,8 @@ function showKundeSeite(id) {
   selKanal = 'telefon';
   editGespraechIdx = null;
   editTodoIdx = null;
+  gMode = 'notiz';
+  qaOpenIdx = null;
   $('view-heute').style.display = 'none';
   $('view-kunden').style.display = 'none';
   $('view-termine').style.display = 'none';
@@ -295,20 +317,41 @@ function renderKundeSeite() {
   const gesprSorted = (k.gespraeche || []).map((g, i) => ({ g, i }))
     .sort((a, b) => String(b.g.datum).localeCompare(String(a.g.datum)));
 
-  // Eingabe-Maske: im Edit-Modus vorbefüllt, andernfalls leer/heute
-  const gEdit = editGespraechIdx !== null && k.gespraeche[editGespraechIdx];
-  const gDatumVal = gEdit ? gEdit.datum : today();
-  const gTextVal  = gEdit ? esc(gEdit.text) : '';
-  const gBtnLabel = gEdit ? 'Änderung speichern' : 'Eintrag speichern';
+  // Eingabe-Maske: im Edit-Modus vorbefüllt, andernfalls leer/heute. Modus 'notiz' oder 'qa'.
+  const gEditEntry = editGespraechIdx !== null ? k.gespraeche[editGespraechIdx] : null;
+  const gDatumVal = gEditEntry ? gEditEntry.datum : today();
+  const gTextVal  = (gEditEntry && gMode === 'notiz') ? esc(gEditEntry.text || '') : '';
+  const gBtnLabel = gEditEntry ? 'Änderung speichern' : 'Eintrag speichern';
+  const seedRows = gMode === 'qa'
+    ? ((gEditEntry && gEditEntry.qa && gEditEntry.qa.length) ? gEditEntry.qa : [{}, {}, {}])
+    : [];
+  const modeToggle = `<div class="gmode">
+    <button class="gmodebtn ${gMode === 'notiz' ? 'on' : ''}" type="button" data-mode="notiz">Notiz</button>
+    <button class="gmodebtn ${gMode === 'qa' ? 'on' : ''}" type="button" data-mode="qa">Frage &amp; Antwort</button>
+  </div>`;
+  const entryBody = gMode === 'qa'
+    ? `<div class="qaeditor" id="qaeditor">${seedRows.map(r => qaRowHtml(r.frage, r.antwort)).join('')}</div>
+       <button class="linktext qaadd" id="qaadd" type="button">+ Frage hinzufügen</button>`
+    : `<div class="chips">${chips}</div>
+       <textarea id="gtext" placeholder="Notiz zum Gespräch … (Stichpunkte, Ergebnisse, Vereinbarungen)">${gTextVal}</textarea>`;
 
   const verlaufHtml = gesprSorted.length
-    ? gesprSorted.map(it =>
-        `<div class="gev" data-gi="${it.i}">
-          <div class="gd">${fmtD(it.g.datum)} <span class="gch">${find(KANAL, it.g.kanal).icon} ${esc(find(KANAL, it.g.kanal).label)}</span>
-            <span class="evact"><button class="evbtn" data-gedit="${it.i}" title="Bearbeiten">✎</button><button class="evbtn" data-gdel="${it.i}" title="Löschen">🗑</button></span>
-          </div>
+    ? gesprSorted.map(it => {
+        const actBtns = `<span class="evact"><button class="evbtn" data-gedit="${it.i}" title="Bearbeiten">✎</button><button class="evbtn" data-gdel="${it.i}" title="Löschen">🗑</button></span>`;
+        if (it.g.qa && it.g.qa.length) {
+          const qa = it.g.qa;
+          const open = qaOpenIdx === it.i;
+          const head = `<div class="gd">${fmtD(it.g.datum)} <span class="gch">❓ Frage &amp; Antwort · ${qa.length}</span>${actBtns}</div>`;
+          const body = open
+            ? `<div class="qagrid"><div class="qahd">Frage</div><div class="qahd">Antwort</div>${qa.map((p, i) => `<div class="qacell qf">${i + 1}. ${esc(p.frage)}</div><div class="qacell qa2">${esc(p.antwort) || dash}</div>`).join('')}</div>`
+            : `<div class="qaprev">${qa.slice(0, 3).map((p, i) => `<span class="qachip">${i + 1}. ${esc(p.frage) || '—'}</span>`).join('')}${qa.length > 3 ? `<span class="qachip more">+${qa.length - 3}</span>` : ''}<span class="qaexpand">▸</span></div>`;
+          return `<div class="gev qa ${open ? 'open' : ''}" data-gi="${it.i}"><div class="qatoggle" data-qaopen="${it.i}" title="${open ? 'Zuklappen' : 'Aufklappen — Fragen & Antworten'}">${head}${body}</div></div>`;
+        }
+        return `<div class="gev" data-gi="${it.i}">
+          <div class="gd">${fmtD(it.g.datum)} <span class="gch">${find(KANAL, it.g.kanal).icon} ${esc(find(KANAL, it.g.kanal).label)}</span>${actBtns}</div>
           <div class="gt">${esc(it.g.text)}</div>
-        </div>`).join('')
+        </div>`;
+      }).join('')
     : '<div class="kplaceholder">Noch keine Gespräche erfasst.</div>';
 
   const todosHtml = (k.todos || []).length
@@ -330,10 +373,10 @@ function renderKundeSeite() {
       <div>
         <div class="kbox"><h4>Gesprächsverlauf <span class="cnt">${(k.gespraeche || []).length} Einträge</span></h4>
           <div class="gentry">
-            <div class="chips">${chips}</div>
+            ${modeToggle}
             <input type="date" id="gdatum" value="${gDatumVal}">
-            <textarea id="gtext" placeholder="Notiz zum Gespräch … (Stichpunkte, Ergebnisse, Vereinbarungen)">${gTextVal}</textarea>
-            <div class="gactions"><button class="btn" id="gsave">${gBtnLabel}</button>${gEdit ? '<button class="linktext" id="gcancel">Abbrechen</button>' : '<span class="ghint">wird oben einsortiert</span>'}</div>
+            ${entryBody}
+            <div class="gactions"><button class="btn" id="gsave">${gBtnLabel}</button>${gEditEntry ? '<button class="linktext" id="gcancel">Abbrechen</button>' : `<span class="ghint">${gMode === 'qa' ? 'Fragen + Antworten als ein Eintrag' : 'wird oben einsortiert'}</span>`}</div>
           </div>
           <div class="gtl">${verlaufHtml}</div>
         </div>
@@ -379,23 +422,74 @@ function renderKundeSeite() {
     $('view-kunde').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.ch === selKanal));
   });
 
-  // Eintrag speichern (neu ODER bearbeiten, je nach editGespraechIdx)
+  // Modus umschalten (Notiz ↔ Frage & Antwort); verwirft laufende Bearbeitung
+  $('view-kunde').querySelectorAll('.gmodebtn').forEach(b => b.onclick = () => {
+    if (gMode === b.dataset.mode) return;
+    gMode = b.dataset.mode;
+    editGespraechIdx = null;
+    renderKundeSeite();
+  });
+
+  // Frage/Antwort-Editor: Zeile hinzufügen (+ Frage) und entfernen (✕), Nummern live aktualisieren
+  if ($('qaeditor')) {
+    qaRenumber();
+    $('qaadd').onclick = () => {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = qaRowHtml();
+      const row = tmp.firstElementChild;
+      $('qaeditor').appendChild(row);
+      qaRenumber();
+      row.querySelector('.qafrage').focus();
+    };
+    $('qaeditor').onclick = e => {
+      const del = e.target.closest('.qadel');
+      if (!del) return;
+      del.closest('.qarow').remove();
+      qaRenumber();
+    };
+  }
+
+  // Frage/Antwort-Eintrag in der Liste auf-/zuklappen (Klick auf ✎/🗑 ausgenommen)
+  $('view-kunde').querySelectorAll('[data-qaopen]').forEach(el => el.onclick = e => {
+    if (e.target.closest('.evbtn')) return;
+    const i = +el.dataset.qaopen;
+    qaOpenIdx = (qaOpenIdx === i) ? null : i;
+    renderKundeSeite();
+  });
+
+  // Eintrag speichern (Notiz ODER Frage & Antwort, neu ODER bearbeiten je nach editGespraechIdx)
   $('gsave').onclick = async () => {
-    const text = $('gtext').value.trim();
     const datum = $('gdatum').value || today();
-    if (!text) { $('gtext').classList.add('invalid'); $('gtext').focus(); toast('Bitte eine Notiz eingeben'); return; }
     const id = currentKundeId;
     if (!kunden.find(x => x.id === id)) return;
+    const savedIdx = editGespraechIdx;
+
+    // Eintrag je nach Modus bauen + validieren
+    let entry;
+    if (gMode === 'qa') {
+      const rows = [...$('qaeditor').querySelectorAll('.qarow')].map(r => ({
+        frage: r.querySelector('.qafrage').value.trim(),
+        antwort: r.querySelector('.qaantwort').value.trim(),
+      })).filter(r => r.frage || r.antwort);
+      if (!rows.length) { toast('Bitte mindestens eine Frage oder Antwort eingeben'); return; }
+      entry = { datum, kanal: selKanal, qa: rows };
+    } else {
+      const text = $('gtext').value.trim();
+      if (!text) { $('gtext').classList.add('invalid'); $('gtext').focus(); toast('Bitte eine Notiz eingeben'); return; }
+      entry = { datum, kanal: selKanal, text };
+    }
+
     $('gsave').disabled = true;
     try {
-      const savedIdx = editGespraechIdx;
       await queueWrite(id, k => {
         if (savedIdx !== null && k.gespraeche[savedIdx]) {
-          return { ...k, gespraeche: k.gespraeche.map((g, idx) => idx === savedIdx ? { datum, kanal: selKanal, text } : g) };
+          return { ...k, gespraeche: k.gespraeche.map((g, idx) => idx === savedIdx ? entry : g) };
         }
-        return { ...k, gespraeche: [...(k.gespraeche || []), { datum, kanal: selKanal, text }] };
+        return { ...k, gespraeche: [...(k.gespraeche || []), entry] };
       });
       editGespraechIdx = null;
+      gMode = 'notiz';
+      qaOpenIdx = null;
       await refresh();
       toast(savedIdx !== null ? 'Eintrag aktualisiert' : 'Eintrag gespeichert');
     } catch { $('gsave').disabled = false; toast('Speichern fehlgeschlagen'); }
@@ -403,16 +497,22 @@ function renderKundeSeite() {
 
   // Abbrechen (Edit-Modus Gespräch)
   if ($('gcancel')) {
-    $('gcancel').onclick = () => { editGespraechIdx = null; renderKundeSeite(); };
+    $('gcancel').onclick = () => { editGespraechIdx = null; gMode = 'notiz'; renderKundeSeite(); };
   }
 
-  // Gespräch bearbeiten (✎)
+  // Gespräch bearbeiten (✎) — Modus nach Eintragstyp (Notiz vs. Frage & Antwort)
   $('view-kunde').querySelectorAll('[data-gedit]').forEach(btn => btn.onclick = e => {
     e.stopPropagation();
     const idx = +btn.dataset.gedit;
     const k = kunden.find(x => x.id === currentKundeId);
+    const g = k && k.gespraeche[idx];
     editGespraechIdx = idx;
-    selKanal = (k && k.gespraeche[idx] && k.gespraeche[idx].kanal) ? k.gespraeche[idx].kanal : 'telefon';
+    if (g && g.qa && g.qa.length) {
+      gMode = 'qa';
+    } else {
+      gMode = 'notiz';
+      selKanal = (g && g.kanal) ? g.kanal : 'telefon';
+    }
     renderKundeSeite();
     if ($('gtext')) $('gtext').focus();
   });
@@ -424,7 +524,8 @@ function renderKundeSeite() {
     if (!confirm('Diesen Gesprächseintrag löschen?')) return;
     const id = currentKundeId;
     await queueWrite(id, k => ({ ...k, gespraeche: (k.gespraeche || []).filter((_, idx) => idx !== gi) }));
-    if (editGespraechIdx === gi) editGespraechIdx = null;
+    if (editGespraechIdx === gi) { editGespraechIdx = null; gMode = 'notiz'; }
+    qaOpenIdx = null;   // nach Löschen verschieben sich Indizes → Aufklapp-Status sicher zurücksetzen
     await refresh();
     toast('Eintrag gelöscht');
   });
