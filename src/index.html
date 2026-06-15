@@ -19,7 +19,10 @@
       </button>
     </div>
     <nav class="nav">
-      <button data-view="kunden" class="active">
+      <button data-view="heute" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>Heute
+      </button>
+      <button data-view="kunden">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>Übersicht
       </button>
       <button data-view="termine">
@@ -36,8 +39,14 @@
   </aside>
 
   <main class="main">
+    <!-- HEUTE (Cockpit / Startansicht) -->
+    <section id="view-heute">
+      <div class="head"><div><h1>Heute</h1><div class="sub">Dein Tagesüberblick: Termine &amp; offene Aufgaben.</div></div></div>
+      <div class="cockpit" id="heuteBody"></div>
+    </section>
+
     <!-- KUNDEN -->
-    <section id="view-kunden">
+    <section id="view-kunden" style="display:none">
       <div class="head">
         <div><h1>Übersicht</h1><div class="sub">Alle Kunden &amp; Rollout-Status auf einen Blick.</div></div>
         <button class="btn" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Neuer Kunde</button>

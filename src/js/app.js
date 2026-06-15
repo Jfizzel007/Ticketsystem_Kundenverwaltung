@@ -19,7 +19,7 @@ document.getElementById('collapseBtn').onclick = () =>
 // Lokale Arbeitskopie der Kundenliste; via refresh() aus dem Store befüllt.
 let kunden = [];
 let currentKundeId = null;   // gesetzt, wenn die Kunden-Seite offen ist
-let navView = 'kunden';      // zuletzt gewählte Sidebar-Ansicht (kunden|termine)
+let navView = 'heute';       // zuletzt gewählte Sidebar-Ansicht (heute|kunden|termine)
 let selKanal = 'telefon';    // gewählter Kanal für neue Gesprächsnotiz
 let editGespraechIdx = null; // Original-Index des gerade bearbeiteten Gesprächs (oder null)
 let editTodoIdx = null;      // Original-Index des gerade bearbeiteten To-dos (oder null)
@@ -48,9 +48,11 @@ function showNavView(v) {
   navView = v;
   currentKundeId = null;
   $('view-kunde').style.display = 'none';
+  $('view-heute').style.display = v === 'heute' ? '' : 'none';
   $('view-kunden').style.display = v === 'kunden' ? '' : 'none';
   $('view-termine').style.display = v === 'termine' ? '' : 'none';
   document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x.dataset.view === v));
+  if (v === 'heute') renderHeute();
   if (v === 'termine') renderTermine();
 }
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
@@ -208,6 +210,7 @@ function showKundeSeite(id) {
   selKanal = 'telefon';
   editGespraechIdx = null;
   editTodoIdx = null;
+  $('view-heute').style.display = 'none';
   $('view-kunden').style.display = 'none';
   $('view-termine').style.display = 'none';
   $('view-kunde').style.display = '';
@@ -442,6 +445,50 @@ function applyRoute() {
 }
 window.addEventListener('hashchange', applyRoute);
 
+// --- Heute-Cockpit (Startansicht): überfällige + heute fällige Termine + offene Aufgaben ---
+// Hinweis: To-dos haben (noch) kein Fälligkeitsdatum (eigener Backlog-Punkt) → hier zählen die OFFENEN.
+function renderHeute() {
+  const t = today();
+  const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+  const mitTermin = kunden.filter(k => k.naechster);
+  const ueberfaellig = mitTermin.filter(k => k.naechster < t && k.status !== 'live')
+    .sort((a, b) => a.naechster.localeCompare(b.naechster));
+  const heuteTermine = mitTermin.filter(k => k.naechster === t)
+    .sort((a, b) => String(a.kunde).localeCompare(String(b.kunde), 'de'));
+
+  const offeneTodos = [];
+  kunden.forEach(k => (k.todos || []).forEach(td => { if (!td.erledigt) offeneTodos.push({ k, text: td.text }); }));
+
+  const terminRow = (k, over) => {
+    const [, m, d] = k.naechster.split('-');
+    return `<div class="trow ${over ? 'over' : ''}" data-id="${k.id}">
+      <div class="dt ${over ? 'over' : ''}"><div class="d">${d}</div><div class="m">${MON[+m - 1]}</div></div>
+      <div class="bd"><div class="ti">${esc(k.kunde || '—')}${over ? ' · überfällig' : ''}</div>
+      <div class="in">${esc(find(STATUS, k.status).label)}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}</div></div>
+    </div>`;
+  };
+  const todoRow = it => `<div class="ckrow" data-id="${it.k.id}">
+      <div class="ckbul">○</div>
+      <div class="bd"><div class="ti">${esc(it.text)}</div><div class="in">${esc(it.k.kunde || '—')}</div></div>
+    </div>`;
+  const block = (titel, n, inner, warn) =>
+    `<div class="ckblock"><div class="ckhead ${warn ? 'warn' : ''}">${titel} <span class="cnt">${n}</span></div><div class="term-list">${inner}</div></div>`;
+
+  const parts = [];
+  if (ueberfaellig.length) parts.push(block('Überfällige Termine', ueberfaellig.length, ueberfaellig.map(k => terminRow(k, true)).join(''), true));
+  if (heuteTermine.length) parts.push(block('Heute fällige Termine', heuteTermine.length, heuteTermine.map(k => terminRow(k, false)).join('')));
+  if (offeneTodos.length) parts.push(block('Offene Aufgaben', offeneTodos.length, offeneTodos.map(todoRow).join('')));
+
+  const el = $('heuteBody');
+  if (!parts.length) {
+    el.innerHTML = `<div class="empty"><div class="big">Alles im grünen Bereich 🎉</div><div>Keine überfälligen oder heutigen Termine, keine offenen Aufgaben.</div></div>`;
+    return;
+  }
+  el.innerHTML = parts.join('');
+  el.querySelectorAll('[data-id]').forEach(r => r.onclick = () => { location.hash = 'kunde-' + r.dataset.id; });
+}
+
 // --- Termine ---
 function renderTermine() {
   const t = today();
@@ -608,6 +655,7 @@ async function refresh() {
   renderStats();
   renderCards();
   if (currentKundeId) renderKundeSeite();
+  if ($('view-heute').style.display !== 'none') renderHeute();
   if ($('view-termine').style.display !== 'none') renderTermine();
 }
 
