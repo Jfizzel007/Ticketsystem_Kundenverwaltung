@@ -834,7 +834,7 @@ function download(filename, blob) {
 // JSON-Backup: kompletter Datenbestand aus dem Store.
 $('exportBtn').onclick = async () => {
   const data = await store.exportAll();
-  download('werkbank-backup-' + today() + '.json', new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  download('kundenverwaltung-backup-' + today() + '.json', new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   toast('Backup heruntergeladen');
 };
 
