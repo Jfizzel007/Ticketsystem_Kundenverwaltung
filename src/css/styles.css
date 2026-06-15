@@ -324,6 +324,18 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 .gev .gch{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:1px 9px;font-family:'IBM Plex Sans',sans-serif}
 .gev .gt{font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 
+/* Hover-Icons: Gespräch bearbeiten/löschen + To-do bearbeiten/löschen */
+.gev{position:relative}
+.gev .gd{justify-content:flex-start}
+.evact{margin-left:auto;display:inline-flex;gap:2px;opacity:0;transition:opacity .12s}
+.gev:hover .evact,.todo:hover .evact{opacity:1}
+.evbtn{all:unset;cursor:pointer;font-size:12px;line-height:1;padding:3px 5px;border-radius:6px;color:var(--ink-soft)}
+.evbtn:hover{background:var(--accent-soft);color:var(--accent)}
+.todo .evact{margin-left:auto}
+.todo.editing{gap:8px;padding:6px 0}
+.tdedit{flex:1;font-family:inherit;font-size:14px;padding:5px 8px;border-radius:7px;border:1px solid var(--accent);background:var(--input-bg);color:var(--ink)}
+.tdedit:focus{outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+
 @media(max-width:820px){
   .app{grid-template-columns:1fr}
   .side{position:fixed;bottom:0;top:auto;left:0;right:0;height:auto;flex-direction:row;padding:6px;z-index:40}
