@@ -192,7 +192,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .btn.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:none}
 .btn.ghost:hover{background:var(--ghost-hover)}
 
-.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:24px}
 .stat{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:15px 16px 15px 18px;box-shadow:var(--shadow);overflow:hidden}
 .stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--stat-accent,var(--accent))}
 .stat .n{font-family:'Fraunces',serif;font-size:29px;font-weight:500;line-height:1;color:var(--stat-accent,var(--ink))}

@@ -54,17 +54,14 @@ document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
 
 // --- Statistik-Leiste ---
 function renderStats() {
-  const aktiv = kunden.filter(x => ['onboarding', 'umsetzung', 'test'].includes(x.status)).length;
-  const live = kunden.filter(x => x.status === 'live').length;
-  const fehler = kunden.filter(x => x.sw === 'fehler').length;
   const t = today();
-  const term = kunden.filter(x => x.naechster && x.naechster >= t).length;
   const s = [
-    ['Kunden', kunden.length, 'var(--accent)'],
-    ['Aktiv', aktiv, 'var(--amber)'],
-    ['Live', live, 'var(--green)'],
-    ['SW-Fehler', fehler, fehler > 0 ? 'var(--red)' : 'var(--green)'],
-    ['Offene Termine', term, 'var(--blue)'],
+    ['Gesamt',         kunden.length,                                                                          'var(--accent)'],
+    ['Neu',            kunden.filter(x => x.status === 'neu').length,                                         find(STATUS, 'neu').color],
+    ['In Arbeit',      kunden.filter(x => ['onboarding', 'umsetzung', 'test'].includes(x.status)).length,     find(STATUS, 'umsetzung').color],
+    ['Live/fertig',    kunden.filter(x => x.status === 'live').length,                                        find(STATUS, 'live').color],
+    ['On Hold',        kunden.filter(x => x.status === 'onhold').length,                                      find(STATUS, 'onhold').color],
+    ['Offene Termine', kunden.filter(x => x.naechster && x.naechster >= t).length,                            'var(--blue)'],
   ];
   $('stats').innerHTML = s.map(([l, n, c]) => `<div class="stat" style="--stat-accent:${c}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
 }
