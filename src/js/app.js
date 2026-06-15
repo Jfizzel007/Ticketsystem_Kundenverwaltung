@@ -108,14 +108,9 @@ function refreshFilters() {
 $('fStatus').innerHTML = '<option value="">Alle Status</option>' + STATUS.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
 
 // --- Sortierung ---
-let sortKey = 'nr', sortDir = 1;
+// Karten nach NR aufsteigend (Default). Ein Sortier-UI ist Backlog (PLAN).
 function sortRows(rows) {
-  return rows.sort((a, b) => {
-    let x = a[sortKey] ?? '', y = b[sortKey] ?? '';
-    if (sortKey === 'nr') { x = parseInt(x) || 0; y = parseInt(y) || 0; return (x - y) * sortDir; }
-    if (sortKey === 'prio') { return ((PRIO[a.prio]?.rank ?? 9) - (PRIO[b.prio]?.rank ?? 9)) * sortDir; }
-    return String(x).localeCompare(String(y), 'de') * sortDir;
-  });
+  return rows.sort((a, b) => (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0));
 }
 
 // --- Karten-Raster ---
