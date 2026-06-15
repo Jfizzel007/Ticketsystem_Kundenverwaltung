@@ -18,7 +18,8 @@ document.getElementById('collapseBtn').onclick = () =>
 
 // Lokale Arbeitskopie der Kundenliste; via refresh() aus dem Store befüllt.
 let kunden = [];
-
+let currentKundeId = null;   // gesetzt, wenn die Kunden-Seite offen ist
+let navView = 'kunden';      // zuletzt gewählte Sidebar-Ansicht (kunden|termine)
 
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
@@ -40,13 +41,18 @@ function toast(m) {
 }
 
 // --- Navigation ---
-document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.nav button').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
-  const v = b.dataset.view;
+function showNavView(v) {
+  navView = v;
+  currentKundeId = null;
+  $('view-kunde').style.display = 'none';
   $('view-kunden').style.display = v === 'kunden' ? '' : 'none';
   $('view-termine').style.display = v === 'termine' ? '' : 'none';
+  document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x.dataset.view === v));
   if (v === 'termine') renderTermine();
+}
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
+  showNavView(b.dataset.view);
+  if (location.hash) location.hash = '';   // evtl. offene Kunden-Seite verlassen
 });
 
 // --- Suche & Filter: bei Eingabe Karten neu rendern ---
@@ -136,8 +142,52 @@ function renderCards() {
       </div>
     </div>`;
   }).join('');
-  el.querySelectorAll('.card').forEach(c => c.onclick = () => openModal(c.dataset.id));
+  el.querySelectorAll('.card').forEach(c => c.onclick = () => { location.hash = 'kunde-' + c.dataset.id; });
 }
+
+// --- Kunden-Seite (Einzelansicht), per Hash geroutet ---
+function showKundeSeite(id) {
+  const k = kunden.find(x => x.id === id);
+  if (!k) { showNavView(navView); return; }
+  currentKundeId = id;
+  $('view-kunden').style.display = 'none';
+  $('view-termine').style.display = 'none';
+  $('view-kunde').style.display = '';
+  document.querySelectorAll('.nav button').forEach(x => x.classList.remove('active'));
+  renderKundeSeite();
+  window.scrollTo(0, 0);
+}
+function renderKundeSeite() {
+  const k = kunden.find(x => x.id === currentKundeId);
+  if (!k) { showNavView(navView); return; }
+  const meta = ['№ ' + esc(k.nr)];
+  if (k.ap) meta.push(esc(k.ap));
+  if (k.land) meta.push(esc(k.land));
+  if (k.erp) meta.push(esc(k.erp));
+  if (k.verantwortlich) meta.push('Verantwortlich: ' + esc(k.verantwortlich));
+  $('view-kunde').innerHTML = `
+    <button class="kback" id="kback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="15 18 9 12 15 6"/></svg>Zurück zur Übersicht</button>
+    <div class="khead"><h2>${esc(k.kunde) || '—'}</h2>${pill(STATUS, k.status)}</div>
+    <div class="kmeta">${meta.join(' · ')}</div>
+    <div class="kcols">
+      <div>
+        <div class="kbox"><h4>Gesprächsverlauf <span class="cnt">${(k.gespraeche || []).length} Einträge</span></h4>
+          <div class="kplaceholder">— wird in einem der nächsten Schritte ergänzt —</div></div>
+      </div>
+      <div>
+        <div class="kbox"><h4>Stammdaten</h4><div class="kplaceholder">— folgt —</div></div>
+        <div class="kbox"><h4>Aufgaben (To-dos) <span class="cnt">${(k.todos || []).length}</span></h4>
+          <div class="kplaceholder">— folgt —</div></div>
+      </div>
+    </div>`;
+  $('kback').onclick = () => { location.hash = ''; };
+}
+function applyRoute() {
+  const m = location.hash.match(/^#kunde-(.+)$/);
+  if (m && kunden.find(x => x.id === m[1])) showKundeSeite(m[1]);
+  else showNavView(navView);
+}
+window.addEventListener('hashchange', applyRoute);
 
 // --- Termine ---
 function renderTermine() {
@@ -302,7 +352,8 @@ async function refresh() {
   kunden = await store.listKunden();
   renderStats();
   renderCards();
+  if (currentKundeId) renderKundeSeite();
   if ($('view-termine').style.display !== 'none') renderTermine();
 }
 
-refresh();
+refresh().then(applyRoute);
