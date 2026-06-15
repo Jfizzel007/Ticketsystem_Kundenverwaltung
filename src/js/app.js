@@ -113,6 +113,15 @@ function sortRows(rows) {
   return rows.sort((a, b) => (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0));
 }
 
+// Durchsuchbarer Text eines Kunden: Stammfelder (Strings) + Gesprächsnotizen + To-do-Texte.
+// Bewusst NICHT Object.values (würde gespraeche/todos als "[object Object]" einschließen).
+function searchHay(k) {
+  const parts = FIELDS.map(f => k[f]).filter(v => typeof v === 'string');
+  (k.gespraeche || []).forEach(g => { parts.push(g.text, g.datum); });
+  (k.todos || []).forEach(t => parts.push(t.text));
+  return parts.join(' ').toLowerCase();
+}
+
 // --- Karten-Raster ---
 function renderCards() {
   refreshFilters();
@@ -123,7 +132,7 @@ function renderCards() {
     if (fv && k.verantwortlich !== fv) return false;
     if (fl && k.land !== fl) return false;
     if (!q) return true;
-    return Object.values(k).join(' ').toLowerCase().includes(q);
+    return searchHay(k).includes(q);
   });
   sortRows(rows);
 
