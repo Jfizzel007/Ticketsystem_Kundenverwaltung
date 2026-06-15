@@ -1,6 +1,6 @@
 // UI: Rendering und Events. Kennt NUR die Store-Fassade — nie direkt localStorage/Supabase.
 import * as store from './store/index.js';
-import { COLS, FIELDS, DEFAULTS, STATUS, SW, PROG, PRIO, find } from './schema.js';
+import { COLS, FIELDS, DEFAULTS, STATUS, SW, PROG, PRIO, KANAL, find } from './schema.js';
 import { initThemes } from './theme.js';
 
 // Farb-Theme früh setzen und Wähler rendern.
@@ -20,6 +20,7 @@ document.getElementById('collapseBtn').onclick = () =>
 let kunden = [];
 let currentKundeId = null;   // gesetzt, wenn die Kunden-Seite offen ist
 let navView = 'kunden';      // zuletzt gewählte Sidebar-Ansicht (kunden|termine)
+let selKanal = 'telefon';    // gewählter Kanal für neue Gesprächsnotiz
 
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
@@ -168,6 +169,7 @@ function showKundeSeite(id) {
   const k = kunden.find(x => x.id === id);
   if (!k) { showNavView(navView); return; }
   currentKundeId = id;
+  selKanal = 'telefon';
   $('view-kunden').style.display = 'none';
   $('view-termine').style.display = 'none';
   $('view-kunde').style.display = '';
@@ -183,6 +185,11 @@ function renderKundeSeite() {
   if (k.land) meta.push(esc(k.land));
   if (k.erp) meta.push(esc(k.erp));
   if (k.verantwortlich) meta.push('Verantwortlich: ' + esc(k.verantwortlich));
+  const chips = KANAL.map(ch => `<button class="chip ${selKanal === ch.id ? 'on' : ''}" data-ch="${ch.id}">${ch.icon} ${ch.label}</button>`).join('');
+  const gesprSorted = [...(k.gespraeche || [])].sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+  const verlaufHtml = gesprSorted.length
+    ? gesprSorted.map(g => `<div class="gev"><div class="gd">${fmtD(g.datum)} <span class="gch">${find(KANAL, g.kanal).icon} ${esc(find(KANAL, g.kanal).label)}</span></div><div class="gt">${esc(g.text)}</div></div>`).join('')
+    : '<div class="kplaceholder">Noch keine Gespräche erfasst.</div>';
   $('view-kunde').innerHTML = `
     <button class="kback" id="kback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="15 18 9 12 15 6"/></svg>Zurück zur Übersicht</button>
     <div class="khead"><h2>${esc(k.kunde) || '—'}</h2>${pill(STATUS, k.status)}</div>
@@ -190,7 +197,14 @@ function renderKundeSeite() {
     <div class="kcols">
       <div>
         <div class="kbox"><h4>Gesprächsverlauf <span class="cnt">${(k.gespraeche || []).length} Einträge</span></h4>
-          <div class="kplaceholder">— wird in einem der nächsten Schritte ergänzt —</div></div>
+          <div class="gentry">
+            <div class="chips">${chips}</div>
+            <input type="date" id="gdatum" value="${today()}">
+            <textarea id="gtext" placeholder="Notiz zum Gespräch … (Stichpunkte, Ergebnisse, Vereinbarungen)"></textarea>
+            <div class="gactions"><button class="btn" id="gsave">Eintrag speichern</button><span class="ghint">wird oben einsortiert</span></div>
+          </div>
+          <div class="gtl">${verlaufHtml}</div>
+        </div>
       </div>
       <div>
         <div class="kbox"><h4>Stammdaten <button class="kedit" id="kedit">Bearbeiten</button></h4>${(() => {
@@ -212,6 +226,23 @@ function renderKundeSeite() {
     </div>`;
   $('kback').onclick = () => { location.hash = ''; };
   $('kedit').onclick = () => openModal(currentKundeId);
+  // Kanal-Chips: nur State + aktive Klasse umschalten (KEIN Re-Render, sonst geht der Textfeld-Inhalt verloren)
+  $('view-kunde').querySelectorAll('.chip').forEach(c => c.onclick = () => {
+    selKanal = c.dataset.ch;
+    $('view-kunde').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.ch === selKanal));
+  });
+  // Eintrag speichern
+  $('gsave').onclick = async () => {
+    const text = $('gtext').value.trim();
+    const datum = $('gdatum').value || today();
+    if (!text) { $('gtext').classList.add('invalid'); $('gtext').focus(); toast('Bitte eine Notiz eingeben'); return; }
+    const k = kunden.find(x => x.id === currentKundeId);
+    if (!k) return;
+    const updated = { ...k, gespraeche: [...(k.gespraeche || []), { datum, kanal: selKanal, text }] };
+    await store.saveKunde(updated);
+    await refresh();           // re-rendert die Kunden-Seite (currentKundeId bleibt gesetzt)
+    toast('Eintrag gespeichert');
+  };
 }
 function applyRoute() {
   const m = location.hash.match(/^#kunde-(.+)$/);

@@ -348,6 +348,24 @@ tr.detail .dfield .dval{font-size:13.5px;color:var(--ink);white-space:pre-wrap;w
 .toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:11px;font-size:13.5px;font-weight:500;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:transform .3s cubic-bezier(.2,.9,.3,1)}
 .toast.show{transform:translateX(-50%) translateY(0)}
 
+/* Gesprächsverlauf */
+.gentry{display:flex;flex-direction:column;gap:10px;margin-bottom:20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{all:unset;cursor:pointer;border:1px solid var(--line);background:var(--input-bg);color:var(--ink);border-radius:20px;padding:6px 13px;font-size:13px;transition:.12s}
+.chip:hover{border-color:var(--ink-soft)}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.gentry input[type=date]{font-family:'IBM Plex Mono',monospace;font-size:13px;padding:8px 11px;border-radius:9px;border:1px solid var(--line);background:var(--input-bg);color:var(--ink);width:max-content}
+.gentry textarea{width:100%;min-height:84px;resize:vertical;font-family:inherit;font-size:14px;line-height:1.5;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--input-bg);color:var(--ink)}
+.gentry textarea:focus,.gentry input[type=date]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.gentry textarea.invalid{border-color:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
+.gactions{display:flex;align-items:center;gap:10px}
+.ghint{color:var(--ink-soft);font-size:12.5px}
+.gtl{display:flex;flex-direction:column;gap:12px}
+.gev{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;padding:12px 15px;background:var(--input-bg)}
+.gev .gd{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink-soft);display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.gev .gch{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:1px 9px;font-family:'IBM Plex Sans',sans-serif}
+.gev .gt{font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+
 @media(max-width:820px){
   .app{grid-template-columns:1fr}
   .side{position:fixed;bottom:0;top:auto;left:0;right:0;height:auto;flex-direction:row;padding:6px;z-index:40}
