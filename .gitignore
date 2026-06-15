@@ -26,6 +26,9 @@ vite.config.ts.timestamp-*
 supabase/.temp/
 supabase/.branches/
 
+# --- Claude Code (lokale, nicht zu teilende Einstellungen) ---
+.claude/settings.local.json
+
 # --- Editor / OS ---
 .vscode/*
 !.vscode/extensions.json
