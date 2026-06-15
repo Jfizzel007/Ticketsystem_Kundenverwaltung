@@ -229,8 +229,10 @@ function renderCards() {
     if (!privacy) { location.hash = 'kunde-' + id; return; }
     if (revealedId === id) {
       location.hash = 'kunde-' + id;            // bereits aufgedeckt → öffnen (damit arbeiten)
+    } else if (revealedId) {
+      toast('Erst die aufgedeckte Karte mit ✕ verbergen');   // kein versehentliches Umschalten
     } else {
-      revealedId = id;                          // aufdecken (immer nur EINE Karte)
+      revealedId = id;                          // nichts aufgedeckt → diese aufdecken
       renderCards();
       toast('Aufgedeckt — erneut klicken zum Öffnen');
     }
@@ -296,6 +298,83 @@ function sortTodos(todos) {
     if (!!fa !== !!fb) return fa ? -1 : 1;
     return a.i - b.i;
   }).map(x => x.t);
+}
+
+// Inline-Bearbeitung eines Stammdaten-Felds: ersetzt die Anzeige durch einen typgerechten Editor
+// (Select bei Pills/Prio, Datumsfeld, Textarea bei langen Feldern, sonst Textfeld). Speichert über den
+// Store (Enter/Blur), Esc bricht ab. Kein Full-Re-Render während der Eingabe → Fokus bleibt erhalten.
+function startFieldEdit(fld, key) {
+  const k = kunden.find(x => x.id === currentKundeId);
+  if (!k) return;
+  const kv = fld.querySelector('.kv');
+  if (!kv || kv.querySelector('.kfin')) return;   // schon im Edit
+  const c = COLS.find(x => x.k === key);
+  const cur = k[key] ?? '';
+  let editor;
+  if (c && c.pill) {
+    editor = document.createElement('select');
+    editor.innerHTML = c.pill.map(o => `<option value="${o.id}">${esc(o.label)}</option>`).join('');
+    editor.value = cur || DEFAULTS[key] || c.pill[0].id;
+  } else if (c && c.prio) {
+    editor = document.createElement('select');
+    editor.innerHTML = Object.entries(PRIO).map(([id, o]) => `<option value="${id}">${esc(o.label)}</option>`).join('');
+    editor.value = cur || 'mittel';
+  } else if (c && c.date) {
+    editor = document.createElement('input');
+    editor.type = 'date';
+    editor.value = cur || '';
+  } else if (STAMM_LONG.includes(key)) {
+    editor = document.createElement('textarea');
+    editor.value = cur;
+  } else {
+    editor = document.createElement('input');
+    editor.type = 'text';
+    editor.value = cur;
+  }
+  editor.className = 'kfin';
+  kv.innerHTML = '';
+  kv.appendChild(editor);
+  editor.focus();
+  if (editor.select) editor.select();
+
+  let done = false;
+  const cancel = () => { if (done) return; done = true; renderKundeSeite(); };
+  const commit = async () => {
+    if (done) return;
+    const val = editor.value;
+    // Datums-Plausibilität wie im Modal (naechster nie vor letzter)
+    if ((key === 'naechster' && val && k.letzter && val < k.letzter) ||
+        (key === 'letzter' && val && k.naechster && k.naechster < val)) {
+      editor.classList.add('invalid');
+      editor.focus();
+      toast('„Nächster Termin" darf nicht vor „Letzter Kontakt" liegen');
+      return;
+    }
+    done = true;
+    try {
+      await queueWrite(currentKundeId, kk => ({ ...kk, [key]: val }));
+      await refresh();
+      toast('Gespeichert');
+    } catch { toast('Speichern fehlgeschlagen'); renderKundeSeite(); }
+  };
+
+  if (editor.tagName === 'SELECT') {
+    editor.addEventListener('change', commit);
+    editor.addEventListener('blur', cancel);
+    editor.addEventListener('keydown', e => { if (e.key === 'Escape') cancel(); });
+  } else if (editor.tagName === 'TEXTAREA') {
+    editor.addEventListener('blur', commit);
+    editor.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
+    });
+  } else {
+    editor.addEventListener('blur', commit);
+    editor.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+  }
 }
 
 // --- Kunden-Seite (Einzelansicht), per Hash geroutet ---
@@ -403,11 +482,11 @@ function renderKundeSeite() {
             <div class="ksub">${titel}</div>
             <div class="kdgrid">${keys.map(key => {
               const c = COLS.find(x => x.k === key);
-              return `<div class="kfld"><div class="kl">${c.l}</div><div class="kv">${fieldVal(k, key)}</div></div>`;
+              return `<div class="kfld" data-edit="${key}"><div class="kl">${c.l}</div><div class="kv">${fieldVal(k, key)}</div><button class="kfedit" type="button" title="Direkt bearbeiten">✎</button></div>`;
             }).join('')}</div>`).join('');
           const lang = STAMM_LONG.map(key => {
             const c = COLS.find(x => x.k === key);
-            return `<div class="kfld full"><div class="kl">${c.l}</div><div class="kv">${fieldVal(k, key)}</div></div>`;
+            return `<div class="kfld full" data-edit="${key}"><div class="kl">${c.l}</div><div class="kv">${fieldVal(k, key)}</div><button class="kfedit" type="button" title="Direkt bearbeiten">✎</button></div>`;
           }).join('');
           return grp + '<div class="kdgrid" style="margin-top:12px">' + lang + '</div>';
         })()}</div>
@@ -420,6 +499,12 @@ function renderKundeSeite() {
 
   $('kback').onclick = () => { location.hash = ''; };
   $('kedit').onclick = () => openModal(currentKundeId);
+
+  // Inline-Bearbeitung der Stammdaten: Klick aufs Feld (oder ✎) öffnet einen typgerechten Editor.
+  $('view-kunde').querySelectorAll('.kfld[data-edit]').forEach(fld => fld.onclick = e => {
+    if (e.target.closest('a, .copyval')) return;   // Kanal-Link / Pfad-Kopieren behalten ihre Funktion
+    startFieldEdit(fld, fld.dataset.edit);
+  });
 
   // Klickbare Kanäle: Pfad/Lagerort per Klick in die Zwischenablage kopieren (tel:/mailto: laufen nativ).
   $('view-kunde').querySelectorAll('.copyval').forEach(el => el.onclick = async () => {
