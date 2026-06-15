@@ -661,6 +661,12 @@ function renderHeute() {
   }));
   ueberTodos.sort((a, b) => a.faellig.localeCompare(b.faellig));
 
+  // Offene Fragen (kundenübergreifend): Q&A-Fragen mit Text, aber ohne Antwort.
+  const offeneFragen = [];
+  kunden.forEach(k => (k.gespraeche || []).forEach(g => (g.qa || []).forEach(p => {
+    if (p.frage && p.frage.trim() && !(p.antwort && p.antwort.trim())) offeneFragen.push({ k, frage: p.frage });
+  })));
+
   const terminRow = (k, over) => {
     const [, m, d] = k.naechster.split('-');
     return `<div class="trow ${over ? 'over' : ''}" data-id="${k.id}">
@@ -673,19 +679,24 @@ function renderHeute() {
       <div class="ckbul">○</div>
       <div class="bd"><div class="ti">${esc(it.text)}</div><div class="in">${esc(it.k.kunde || '—')}${it.faellig ? ' · ' + (over ? '⚠ ' : '') + fmtD(it.faellig) : ''}</div></div>
     </div>`;
+  const frageRow = it => `<div class="ckrow" data-id="${it.k.id}">
+      <div class="ckbul">❓</div>
+      <div class="bd"><div class="ti">${esc(it.frage)}</div><div class="in">${esc(it.k.kunde || '—')}</div></div>
+    </div>`;
   const block = (titel, n, inner, warn) =>
     `<div class="ckblock"><div class="ckhead ${warn ? 'warn' : ''}">${titel} <span class="cnt">${n}</span></div><div class="term-list">${inner}</div></div>`;
 
   const parts = [];
   if (ueberfaellig.length) parts.push(block('Überfällige Termine', ueberfaellig.length, ueberfaellig.map(k => terminRow(k, true)).join(''), true));
   if (heuteTermine.length) parts.push(block('Heute fällige Termine', heuteTermine.length, heuteTermine.map(k => terminRow(k, false)).join('')));
+  if (offeneFragen.length) parts.push(block('Offene Fragen', offeneFragen.length, offeneFragen.map(frageRow).join('')));
   if (ueberTodos.length) parts.push(block('Überfällige Aufgaben', ueberTodos.length, ueberTodos.map(it => todoRow(it, true)).join(''), true));
   if (heuteTodos.length) parts.push(block('Heute fällige Aufgaben', heuteTodos.length, heuteTodos.map(it => todoRow(it, false)).join('')));
   if (offeneTodos.length) parts.push(block('Offene Aufgaben (ohne Termin)', offeneTodos.length, offeneTodos.map(it => todoRow(it, false)).join('')));
 
   const el = $('heuteBody');
   if (!parts.length) {
-    el.innerHTML = `<div class="empty"><div class="big">Alles im grünen Bereich 🎉</div><div>Keine überfälligen oder heutigen Termine, keine offenen Aufgaben.</div></div>`;
+    el.innerHTML = `<div class="empty"><div class="big">Alles im grünen Bereich 🎉</div><div>Keine überfälligen oder heutigen Termine, keine offenen Aufgaben oder Fragen.</div></div>`;
     return;
   }
   el.innerHTML = parts.join('');
