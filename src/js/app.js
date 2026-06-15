@@ -286,6 +286,18 @@ function qaRenumber() {
   if (ed) ed.querySelectorAll('.qarow .qanum').forEach((el, i) => { el.textContent = (i + 1) + '.'; });
 }
 
+// To-dos für die Anzeige sortieren: erledigte ans Ende; sonst nach Fälligkeit (früh zuerst,
+// ohne Datum zuletzt). Stabil über den Original-Index. Identität läuft über id → Umsortieren gefahrlos.
+function sortTodos(todos) {
+  return todos.map((t, i) => ({ t, i })).sort((a, b) => {
+    if (!!a.t.erledigt !== !!b.t.erledigt) return a.t.erledigt ? 1 : -1;
+    const fa = a.t.faellig || '', fb = b.t.faellig || '';
+    if (fa && fb && fa !== fb) return fa.localeCompare(fb);
+    if (!!fa !== !!fb) return fa ? -1 : 1;
+    return a.i - b.i;
+  }).map(x => x.t);
+}
+
 // --- Kunden-Seite (Einzelansicht), per Hash geroutet ---
 function showKundeSeite(id) {
   const k = kunden.find(x => x.id === id);
@@ -355,13 +367,16 @@ function renderKundeSeite() {
       }).join('')
     : '<div class="kplaceholder">Noch keine Gespräche erfasst.</div>';
 
+  const t0 = today();
   const todosHtml = (k.todos || []).length
-    ? (k.todos).map(t => {
+    ? sortTodos(k.todos).map(t => {
         if (editTodoId === t.id) {
           return `<div class="todo editing"><input type="checkbox" disabled ${t.erledigt ? 'checked' : ''}>
-            <input class="tdedit" id="tdedit" value="${esc(t.text)}"><button class="evbtn" data-tdsave="${t.id}" title="Speichern">✓</button><button class="evbtn" data-tdcancel="1" title="Abbrechen">✕</button></div>`;
+            <input class="tdedit" id="tdedit" value="${esc(t.text)}"><input type="date" class="tdeditdate" id="tdeditdate" value="${t.faellig || ''}" title="Fällig am (optional)"><button class="evbtn" data-tdsave="${t.id}" title="Speichern">✓</button><button class="evbtn" data-tdcancel="1" title="Abbrechen">✕</button></div>`;
         }
-        return `<label class="todo ${t.erledigt ? 'done' : ''}"><input type="checkbox" ${t.erledigt ? 'checked' : ''} data-ti="${t.id}"><span>${esc(t.text)}</span>
+        const over = t.faellig && t.faellig < t0 && !t.erledigt;
+        const dueBadge = t.faellig ? `<span class="tddue ${over ? 'over' : ''}" title="Fällig am">${over ? '⚠ ' : ''}${fmtD(t.faellig)}</span>` : '';
+        return `<label class="todo ${t.erledigt ? 'done' : ''}"><input type="checkbox" ${t.erledigt ? 'checked' : ''} data-ti="${t.id}"><span>${esc(t.text)}</span>${dueBadge}
           <span class="evact"><button class="evbtn" data-tdedit="${t.id}" title="Bearbeiten">✎</button><button class="evbtn" data-tddel="${t.id}" title="Löschen">🗑</button></span></label>`;
       }).join('')
     : '<div class="kplaceholder">Noch keine Aufgaben.</div>';
@@ -398,7 +413,7 @@ function renderKundeSeite() {
         })()}</div>
         <div class="kbox"><h4>Aufgaben (To-dos) <span class="cnt">${(k.todos||[]).length}</span></h4>
           <div class="tdlist">${todosHtml}</div>
-          <div class="tdadd"><input id="tdnew" placeholder="Neue Aufgabe …"><button class="btn" id="tdadd">+ Hinzufügen</button></div>
+          <div class="tdadd"><input id="tdnew" placeholder="Neue Aufgabe …"><input type="date" id="tdnewdate" title="Fällig am (optional)"><button class="btn" id="tdadd">+ Hinzufügen</button></div>
         </div>
       </div>
     </div>`;
@@ -559,8 +574,9 @@ function renderKundeSeite() {
     if (!inp) return;
     const v = inp.value.trim();
     if (!v) { inp.focus(); return; }
+    const faellig = $('tdeditdate') ? $('tdeditdate').value : '';
     const id = currentKundeId;
-    await queueWrite(id, k => ({ ...k, todos: (k.todos || []).map(t => t.id === tid ? { ...t, text: v } : t) }));
+    await queueWrite(id, k => ({ ...k, todos: (k.todos || []).map(t => t.id === tid ? { ...t, text: v, faellig } : t) }));
     editTodoId = null;
     await refresh();
     toast('Aufgabe aktualisiert');
@@ -605,11 +621,12 @@ function renderKundeSeite() {
   $('tdadd').onclick = async () => {
     const text = $('tdnew').value.trim();
     if (!text) { $('tdnew').classList.add('invalid'); $('tdnew').focus(); toast('Bitte eine Aufgabe eingeben'); return; }
+    const faellig = $('tdnewdate').value || '';
     const id = currentKundeId;
     if (!kunden.find(x => x.id === id)) return;
     $('tdadd').disabled = true;
     try {
-      await queueWrite(id, k => ({ ...k, todos: [...(k.todos || []), { text, erledigt: false }] }));
+      await queueWrite(id, k => ({ ...k, todos: [...(k.todos || []), { text, erledigt: false, faellig }] }));
       await refresh();
       toast('Aufgabe hinzugefügt');
     } catch { $('tdadd').disabled = false; toast('Aufgabe konnte nicht gespeichert werden'); }
@@ -622,8 +639,7 @@ function applyRoute() {
 }
 window.addEventListener('hashchange', applyRoute);
 
-// --- Heute-Cockpit (Startansicht): überfällige + heute fällige Termine + offene Aufgaben ---
-// Hinweis: To-dos haben (noch) kein Fälligkeitsdatum (eigener Backlog-Punkt) → hier zählen die OFFENEN.
+// --- Heute-Cockpit (Startansicht): überfällige + heute fällige Termine UND Aufgaben (termingenau) ---
 function renderHeute() {
   const t = today();
   const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
@@ -634,8 +650,16 @@ function renderHeute() {
   const heuteTermine = mitTermin.filter(k => k.naechster === t)
     .sort((a, b) => String(a.kunde).localeCompare(String(b.kunde), 'de'));
 
-  const offeneTodos = [];
-  kunden.forEach(k => (k.todos || []).forEach(td => { if (!td.erledigt) offeneTodos.push({ k, text: td.text }); }));
+  // Offene To-dos nach Fälligkeit einsortieren: überfällig · heute · ohne Termin.
+  const ueberTodos = [], heuteTodos = [], offeneTodos = [];
+  kunden.forEach(k => (k.todos || []).forEach(td => {
+    if (td.erledigt) return;
+    const it = { k, text: td.text, faellig: td.faellig || '' };
+    if (it.faellig && it.faellig < t) ueberTodos.push(it);
+    else if (it.faellig === t) heuteTodos.push(it);
+    else offeneTodos.push(it);
+  }));
+  ueberTodos.sort((a, b) => a.faellig.localeCompare(b.faellig));
 
   const terminRow = (k, over) => {
     const [, m, d] = k.naechster.split('-');
@@ -645,9 +669,9 @@ function renderHeute() {
       <div class="in">${esc(find(STATUS, k.status).label)}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}</div></div>
     </div>`;
   };
-  const todoRow = it => `<div class="ckrow" data-id="${it.k.id}">
+  const todoRow = (it, over) => `<div class="ckrow" data-id="${it.k.id}">
       <div class="ckbul">○</div>
-      <div class="bd"><div class="ti">${esc(it.text)}</div><div class="in">${esc(it.k.kunde || '—')}</div></div>
+      <div class="bd"><div class="ti">${esc(it.text)}</div><div class="in">${esc(it.k.kunde || '—')}${it.faellig ? ' · ' + (over ? '⚠ ' : '') + fmtD(it.faellig) : ''}</div></div>
     </div>`;
   const block = (titel, n, inner, warn) =>
     `<div class="ckblock"><div class="ckhead ${warn ? 'warn' : ''}">${titel} <span class="cnt">${n}</span></div><div class="term-list">${inner}</div></div>`;
@@ -655,7 +679,9 @@ function renderHeute() {
   const parts = [];
   if (ueberfaellig.length) parts.push(block('Überfällige Termine', ueberfaellig.length, ueberfaellig.map(k => terminRow(k, true)).join(''), true));
   if (heuteTermine.length) parts.push(block('Heute fällige Termine', heuteTermine.length, heuteTermine.map(k => terminRow(k, false)).join('')));
-  if (offeneTodos.length) parts.push(block('Offene Aufgaben', offeneTodos.length, offeneTodos.map(todoRow).join('')));
+  if (ueberTodos.length) parts.push(block('Überfällige Aufgaben', ueberTodos.length, ueberTodos.map(it => todoRow(it, true)).join(''), true));
+  if (heuteTodos.length) parts.push(block('Heute fällige Aufgaben', heuteTodos.length, heuteTodos.map(it => todoRow(it, false)).join('')));
+  if (offeneTodos.length) parts.push(block('Offene Aufgaben (ohne Termin)', offeneTodos.length, offeneTodos.map(it => todoRow(it, false)).join('')));
 
   const el = $('heuteBody');
   if (!parts.length) {

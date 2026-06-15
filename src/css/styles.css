@@ -339,6 +339,11 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 .todo.done span{text-decoration:line-through;color:var(--muted)}
 .tdadd{display:flex;gap:8px;margin-top:14px}
 .tdadd input{flex:1;font-family:inherit;font-size:14px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--input-bg);color:var(--ink)}
+.tdadd input[type=date]{flex:none;width:auto;font-family:'IBM Plex Mono',monospace}
+.todo .tddue{flex:none;font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:var(--ink-soft);background:var(--input-bg);border:1px solid var(--line);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.todo .tddue.over{color:var(--red);border-color:var(--red-soft);font-weight:600}
+.todo.done .tddue{opacity:.55}
+.todo.editing .tdeditdate{flex:none;width:auto;font-family:'IBM Plex Mono',monospace;font-size:13px;padding:5px 8px;border-radius:7px;border:1px solid var(--accent);background:var(--input-bg);color:var(--ink)}
 .tdadd input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .tdadd input.invalid{border-color:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
 .btn:disabled{opacity:.55;cursor:default}
