@@ -315,6 +315,11 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 .field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .field input.invalid,.field select.invalid,.field textarea.invalid{border-color:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
 .field select{-webkit-appearance:none;appearance:none;cursor:pointer;background:var(--input-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 11px center}
+/* ERP-Combobox: eigene Auswahlliste in App-Farben (ersetzt nicht-stylebares natives <datalist>) */
+.combo{position:relative}
+.combo-list{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:6;margin:0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);max-height:230px;overflow:auto}
+.combo-list li{padding:8px 11px;border-radius:7px;font-size:14px;cursor:pointer;color:var(--ink)}
+.combo-list li:hover{background:var(--accent-soft);color:var(--accent)}
 .mfoot{flex:none;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line-soft)}
 .mfoot .right{display:flex;gap:10px}
 .linktext{all:unset;cursor:pointer;font-size:13px;color:var(--red);font-weight:600}

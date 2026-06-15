@@ -6,13 +6,33 @@ import { LIST_FIELDS } from '../schema.js';
 
 const STORE_KEY = 'werkbank_v2';
 
-// Stellt sicher, dass alle Listen-Felder (gespraeche, todos) immer Arrays sind.
+// Stellt sicher, dass alle Listen-Felder (gespraeche, todos) immer Arrays sind UND jeder Eintrag eine
+// stabile `id` hat (für id-basiertes Bearbeiten/Löschen statt fragiler Array-Indizes).
 // Deckt fehlendes Feld UND falschen Typ (null, string, …) ab.
 function normalize(kunde) {
   for (const f of LIST_FIELDS) {
     if (!Array.isArray(kunde[f])) kunde[f] = [];
+    else kunde[f] = kunde[f].map(it => (it && it.id) ? it : { ...it, id: uid() });
   }
   return kunde;
+}
+
+// Einmalige Migration: bestehenden gespraeche/todos eine stabile id geben und persistieren,
+// damit die im UI gemerkte id über Reads/Reloads hinweg stabil bleibt.
+function ensureIds() {
+  const data = read();
+  let changed = false;
+  for (const k of data.kunden) {
+    for (const f of LIST_FIELDS) {
+      if (!Array.isArray(k[f])) continue;
+      k[f] = k[f].map(it => {
+        if (it && it.id) return it;
+        changed = true;
+        return { ...it, id: uid() };
+      });
+    }
+  }
+  if (changed) write(data);
 }
 
 function read() {
@@ -78,6 +98,7 @@ function seedDemoIfFirstStart() {
 }
 
 seedDemoIfFirstStart();
+ensureIds();   // Alt-Daten ohne Eintrags-id einmalig migrieren
 
 export async function listKunden() {
   return read().kunden.map(normalize);

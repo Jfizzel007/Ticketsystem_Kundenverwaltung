@@ -21,12 +21,12 @@ let kunden = [];
 let currentKundeId = null;   // gesetzt, wenn die Kunden-Seite offen ist
 let navView = 'heute';       // zuletzt gewählte Sidebar-Ansicht (heute|kunden|termine)
 let selKanal = 'telefon';    // gewählter Kanal für neue Gesprächsnotiz
-let editGespraechIdx = null; // Original-Index des gerade bearbeiteten Gesprächs (oder null)
-let editTodoIdx = null;      // Original-Index des gerade bearbeiteten To-dos (oder null)
+let editGespraechId = null;  // id des gerade bearbeiteten Gesprächs (oder null) — stabil gegen Index-Drift
+let editTodoId = null;       // id des gerade bearbeiteten To-dos (oder null)
 let privacy = false;         // Kundenmodus: Karten unkenntlich (Blur + Namens-Platzhalter)
 let revealedId = null;       // im Kundenmodus aktuell aufgedeckte Karte (immer nur EINE)
 let gMode = 'notiz';         // Eingabemodus Gesprächsverlauf: 'notiz' | 'qa' (Frage & Antwort)
-let qaOpenIdx = null;        // aktuell aufgeklappter Frage/Antwort-Eintrag (Original-Index) oder null
+let qaOpenId = null;         // id des aufgeklappten Frage/Antwort-Eintrags (oder null)
 
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
@@ -292,10 +292,10 @@ function showKundeSeite(id) {
   if (!k) { showNavView(navView); return; }
   currentKundeId = id;
   selKanal = 'telefon';
-  editGespraechIdx = null;
-  editTodoIdx = null;
+  editGespraechId = null;
+  editTodoId = null;
   gMode = 'notiz';
-  qaOpenIdx = null;
+  qaOpenId = null;
   $('view-heute').style.display = 'none';
   $('view-kunden').style.display = 'none';
   $('view-termine').style.display = 'none';
@@ -314,12 +314,12 @@ function renderKundeSeite() {
   if (k.verantwortlich) meta.push('Verantwortlich: ' + esc(k.verantwortlich));
   const chips = KANAL.map(ch => `<button class="chip ${selKanal === ch.id ? 'on' : ''}" data-ch="${ch.id}">${ch.icon} ${ch.label}</button>`).join('');
 
-  // Gespräche sortiert mit Original-Index (wichtig: Bearbeiten/Löschen trifft IMMER den Array-Index)
-  const gesprSorted = (k.gespraeche || []).map((g, i) => ({ g, i }))
-    .sort((a, b) => String(b.g.datum).localeCompare(String(a.g.datum)));
+  // Gespräche chronologisch (neueste oben); Identität über die stabile Eintrags-id, nicht den Index.
+  const gesprSorted = (k.gespraeche || []).slice()
+    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
 
   // Eingabe-Maske: im Edit-Modus vorbefüllt, andernfalls leer/heute. Modus 'notiz' oder 'qa'.
-  const gEditEntry = editGespraechIdx !== null ? k.gespraeche[editGespraechIdx] : null;
+  const gEditEntry = editGespraechId ? (k.gespraeche || []).find(g => g.id === editGespraechId) : null;
   const gDatumVal = gEditEntry ? gEditEntry.datum : today();
   const gTextVal  = (gEditEntry && gMode === 'notiz') ? esc(gEditEntry.text || '') : '';
   const gBtnLabel = gEditEntry ? 'Änderung speichern' : 'Eintrag speichern';
@@ -337,32 +337,32 @@ function renderKundeSeite() {
        <textarea id="gtext" placeholder="Notiz zum Gespräch … (Stichpunkte, Ergebnisse, Vereinbarungen)">${gTextVal}</textarea>`;
 
   const verlaufHtml = gesprSorted.length
-    ? gesprSorted.map(it => {
-        const actBtns = `<span class="evact"><button class="evbtn" data-gedit="${it.i}" title="Bearbeiten">✎</button><button class="evbtn" data-gdel="${it.i}" title="Löschen">🗑</button></span>`;
-        if (it.g.qa && it.g.qa.length) {
-          const qa = it.g.qa;
-          const open = qaOpenIdx === it.i;
-          const head = `<div class="gd">${fmtD(it.g.datum)} <span class="gch">❓ Frage &amp; Antwort · ${qa.length}</span>${actBtns}</div>`;
+    ? gesprSorted.map(g => {
+        const actBtns = `<span class="evact"><button class="evbtn" data-gedit="${g.id}" title="Bearbeiten">✎</button><button class="evbtn" data-gdel="${g.id}" title="Löschen">🗑</button></span>`;
+        if (g.qa && g.qa.length) {
+          const qa = g.qa;
+          const open = qaOpenId === g.id;
+          const head = `<div class="gd">${fmtD(g.datum)} <span class="gch">❓ Frage &amp; Antwort · ${qa.length}</span>${actBtns}</div>`;
           const body = open
             ? `<div class="qagrid"><div class="qahd">Frage</div><div class="qahd">Antwort</div>${qa.map((p, i) => `<div class="qacell qf">${i + 1}. ${esc(p.frage)}</div><div class="qacell qa2">${esc(p.antwort) || dash}</div>`).join('')}</div>`
             : `<div class="qaprev">${qa.slice(0, 3).map((p, i) => `<span class="qachip">${i + 1}. ${esc(p.frage) || '—'}</span>`).join('')}${qa.length > 3 ? `<span class="qachip more">+${qa.length - 3}</span>` : ''}<span class="qaexpand">▸</span></div>`;
-          return `<div class="gev qa ${open ? 'open' : ''}" data-gi="${it.i}"><div class="qatoggle" data-qaopen="${it.i}" title="${open ? 'Zuklappen' : 'Aufklappen — Fragen & Antworten'}">${head}${body}</div></div>`;
+          return `<div class="gev qa ${open ? 'open' : ''}" data-gi="${g.id}"><div class="qatoggle" data-qaopen="${g.id}" title="${open ? 'Zuklappen' : 'Aufklappen — Fragen & Antworten'}">${head}${body}</div></div>`;
         }
-        return `<div class="gev" data-gi="${it.i}">
-          <div class="gd">${fmtD(it.g.datum)} <span class="gch">${find(KANAL, it.g.kanal).icon} ${esc(find(KANAL, it.g.kanal).label)}</span>${actBtns}</div>
-          <div class="gt">${esc(it.g.text)}</div>
+        return `<div class="gev" data-gi="${g.id}">
+          <div class="gd">${fmtD(g.datum)} <span class="gch">${find(KANAL, g.kanal).icon} ${esc(find(KANAL, g.kanal).label)}</span>${actBtns}</div>
+          <div class="gt">${esc(g.text)}</div>
         </div>`;
       }).join('')
     : '<div class="kplaceholder">Noch keine Gespräche erfasst.</div>';
 
   const todosHtml = (k.todos || []).length
-    ? (k.todos).map((t, i) => {
-        if (editTodoIdx === i) {
+    ? (k.todos).map(t => {
+        if (editTodoId === t.id) {
           return `<div class="todo editing"><input type="checkbox" disabled ${t.erledigt ? 'checked' : ''}>
-            <input class="tdedit" id="tdedit" value="${esc(t.text)}"><button class="evbtn" data-tdsave="${i}" title="Speichern">✓</button><button class="evbtn" data-tdcancel="1" title="Abbrechen">✕</button></div>`;
+            <input class="tdedit" id="tdedit" value="${esc(t.text)}"><button class="evbtn" data-tdsave="${t.id}" title="Speichern">✓</button><button class="evbtn" data-tdcancel="1" title="Abbrechen">✕</button></div>`;
         }
-        return `<label class="todo ${t.erledigt ? 'done' : ''}"><input type="checkbox" ${t.erledigt ? 'checked' : ''} data-ti="${i}"><span>${esc(t.text)}</span>
-          <span class="evact"><button class="evbtn" data-tdedit="${i}" title="Bearbeiten">✎</button><button class="evbtn" data-tddel="${i}" title="Löschen">🗑</button></span></label>`;
+        return `<label class="todo ${t.erledigt ? 'done' : ''}"><input type="checkbox" ${t.erledigt ? 'checked' : ''} data-ti="${t.id}"><span>${esc(t.text)}</span>
+          <span class="evact"><button class="evbtn" data-tdedit="${t.id}" title="Bearbeiten">✎</button><button class="evbtn" data-tddel="${t.id}" title="Löschen">🗑</button></span></label>`;
       }).join('')
     : '<div class="kplaceholder">Noch keine Aufgaben.</div>';
 
@@ -427,7 +427,7 @@ function renderKundeSeite() {
   $('view-kunde').querySelectorAll('.gmodebtn').forEach(b => b.onclick = () => {
     if (gMode === b.dataset.mode) return;
     gMode = b.dataset.mode;
-    editGespraechIdx = null;
+    editGespraechId = null;
     renderKundeSeite();
   });
 
@@ -453,17 +453,17 @@ function renderKundeSeite() {
   // Frage/Antwort-Eintrag in der Liste auf-/zuklappen (Klick auf ✎/🗑 ausgenommen)
   $('view-kunde').querySelectorAll('[data-qaopen]').forEach(el => el.onclick = e => {
     if (e.target.closest('.evbtn')) return;
-    const i = +el.dataset.qaopen;
-    qaOpenIdx = (qaOpenIdx === i) ? null : i;
+    const gid = el.dataset.qaopen;
+    qaOpenId = (qaOpenId === gid) ? null : gid;
     renderKundeSeite();
   });
 
-  // Eintrag speichern (Notiz ODER Frage & Antwort, neu ODER bearbeiten je nach editGespraechIdx)
+  // Eintrag speichern (Notiz ODER Frage & Antwort, neu ODER bearbeiten je nach editGespraechId)
   $('gsave').onclick = async () => {
     const datum = $('gdatum').value || today();
     const id = currentKundeId;
     if (!kunden.find(x => x.id === id)) return;
-    const savedIdx = editGespraechIdx;
+    const savedId = editGespraechId;
 
     // Eintrag je nach Modus bauen + validieren
     let entry;
@@ -483,31 +483,32 @@ function renderKundeSeite() {
     $('gsave').disabled = true;
     try {
       await queueWrite(id, k => {
-        if (savedIdx !== null && k.gespraeche[savedIdx]) {
-          return { ...k, gespraeche: k.gespraeche.map((g, idx) => idx === savedIdx ? entry : g) };
+        // Bearbeiten: per stabiler id treffen (Index-unabhängig); vorhandene id beibehalten.
+        if (savedId && (k.gespraeche || []).some(g => g.id === savedId)) {
+          return { ...k, gespraeche: k.gespraeche.map(g => g.id === savedId ? { ...entry, id: g.id } : g) };
         }
         return { ...k, gespraeche: [...(k.gespraeche || []), entry] };
       });
-      editGespraechIdx = null;
+      editGespraechId = null;
       gMode = 'notiz';
-      qaOpenIdx = null;
+      qaOpenId = null;
       await refresh();
-      toast(savedIdx !== null ? 'Eintrag aktualisiert' : 'Eintrag gespeichert');
+      toast(savedId ? 'Eintrag aktualisiert' : 'Eintrag gespeichert');
     } catch { $('gsave').disabled = false; toast('Speichern fehlgeschlagen'); }
   };
 
   // Abbrechen (Edit-Modus Gespräch)
   if ($('gcancel')) {
-    $('gcancel').onclick = () => { editGespraechIdx = null; gMode = 'notiz'; renderKundeSeite(); };
+    $('gcancel').onclick = () => { editGespraechId = null; gMode = 'notiz'; renderKundeSeite(); };
   }
 
   // Gespräch bearbeiten (✎) — Modus nach Eintragstyp (Notiz vs. Frage & Antwort)
   $('view-kunde').querySelectorAll('[data-gedit]').forEach(btn => btn.onclick = e => {
     e.stopPropagation();
-    const idx = +btn.dataset.gedit;
+    const gid = btn.dataset.gedit;
     const k = kunden.find(x => x.id === currentKundeId);
-    const g = k && k.gespraeche[idx];
-    editGespraechIdx = idx;
+    const g = k && (k.gespraeche || []).find(x => x.id === gid);
+    editGespraechId = gid;
     if (g && g.qa && g.qa.length) {
       gMode = 'qa';
     } else {
@@ -518,27 +519,25 @@ function renderKundeSeite() {
     if ($('gtext')) $('gtext').focus();
   });
 
-  // Gespräch löschen (🗑)
+  // Gespräch löschen (🗑) — per stabiler id; kein Index-Drift mehr möglich
   $('view-kunde').querySelectorAll('[data-gdel]').forEach(btn => btn.onclick = async e => {
     e.stopPropagation();
-    const gi = +btn.dataset.gdel;
+    const gid = btn.dataset.gdel;
     if (!confirm('Diesen Gesprächseintrag löschen?')) return;
     const id = currentKundeId;
-    await queueWrite(id, k => ({ ...k, gespraeche: (k.gespraeche || []).filter((_, idx) => idx !== gi) }));
-    // Index-Drift vermeiden: offener Editor zeigt auf einen Original-Index; Löschen kompaktiert das Array.
-    if (editGespraechIdx === gi) { editGespraechIdx = null; gMode = 'notiz'; }
-    else if (editGespraechIdx !== null && gi < editGespraechIdx) editGespraechIdx--;   // nachrücken
-    qaOpenIdx = null;   // nach Löschen verschieben sich Indizes → Aufklapp-Status sicher zurücksetzen
+    await queueWrite(id, k => ({ ...k, gespraeche: (k.gespraeche || []).filter(g => g.id !== gid) }));
+    if (editGespraechId === gid) { editGespraechId = null; gMode = 'notiz'; }
+    if (qaOpenId === gid) qaOpenId = null;
     await refresh();
     toast('Eintrag gelöscht');
   });
 
-  // To-do abhaken (über den Store, serialisiert)
+  // To-do abhaken (über den Store, serialisiert) — per stabiler id
   $('view-kunde').querySelectorAll('input[data-ti]').forEach(cb => cb.onchange = async () => {
-    const i = +cb.dataset.ti, checked = cb.checked, id = currentKundeId;
+    const tid = cb.dataset.ti, checked = cb.checked, id = currentKundeId;
     cb.disabled = true;
     try {
-      await queueWrite(id, k => ({ ...k, todos: (k.todos || []).map((t, idx) => idx === i ? { ...t, erledigt: checked } : t) }));
+      await queueWrite(id, k => ({ ...k, todos: (k.todos || []).map(t => t.id === tid ? { ...t, erledigt: checked } : t) }));
       await refresh();
     } catch { cb.disabled = false; toast('Speichern fehlgeschlagen'); }
   });
@@ -547,22 +546,22 @@ function renderKundeSeite() {
   $('view-kunde').querySelectorAll('[data-tdedit]').forEach(btn => btn.onclick = e => {
     e.stopPropagation();
     e.preventDefault();
-    editTodoIdx = +btn.dataset.tdedit;
+    editTodoId = btn.dataset.tdedit;
     renderKundeSeite();
     if ($('tdedit')) $('tdedit').focus();
   });
 
-  // To-do Edit: Speichern (✓)
+  // To-do Edit: Speichern (✓) — per stabiler id
   $('view-kunde').querySelectorAll('[data-tdsave]').forEach(btn => btn.onclick = async e => {
     e.stopPropagation();
-    const i = +btn.dataset.tdsave;
+    const tid = btn.dataset.tdsave;
     const inp = $('tdedit');
     if (!inp) return;
     const v = inp.value.trim();
     if (!v) { inp.focus(); return; }
     const id = currentKundeId;
-    await queueWrite(id, k => ({ ...k, todos: (k.todos || []).map((t, idx) => idx === i ? { ...t, text: v } : t) }));
-    editTodoIdx = null;
+    await queueWrite(id, k => ({ ...k, todos: (k.todos || []).map(t => t.id === tid ? { ...t, text: v } : t) }));
+    editTodoId = null;
     await refresh();
     toast('Aufgabe aktualisiert');
   });
@@ -570,7 +569,7 @@ function renderKundeSeite() {
   // To-do Edit: Abbrechen (✕)
   $('view-kunde').querySelectorAll('[data-tdcancel]').forEach(btn => btn.onclick = e => {
     e.stopPropagation();
-    editTodoIdx = null;
+    editTodoId = null;
     renderKundeSeite();
   });
 
@@ -582,23 +581,21 @@ function renderKundeSeite() {
         const saveBtn = $('view-kunde').querySelector('[data-tdsave]');
         if (saveBtn) saveBtn.click();
       } else if (e.key === 'Escape') {
-        editTodoIdx = null;
+        editTodoId = null;
         renderKundeSeite();
       }
     };
   }
 
-  // To-do löschen (🗑)
+  // To-do löschen (🗑) — per stabiler id; kein Index-Drift mehr möglich
   $('view-kunde').querySelectorAll('[data-tddel]').forEach(btn => btn.onclick = async e => {
     e.stopPropagation();
     e.preventDefault();
-    const i = +btn.dataset.tddel;
+    const tid = btn.dataset.tddel;
     if (!confirm('Diese Aufgabe löschen?')) return;
     const id = currentKundeId;
-    await queueWrite(id, k => ({ ...k, todos: (k.todos || []).filter((_, idx) => idx !== i) }));
-    // Index-Drift vermeiden: offenen Inline-Edit-Index ans kompaktierte Array anpassen
-    if (editTodoIdx === i) editTodoIdx = null;
-    else if (editTodoIdx !== null && i < editTodoIdx) editTodoIdx--;
+    await queueWrite(id, k => ({ ...k, todos: (k.todos || []).filter(t => t.id !== tid) }));
+    if (editTodoId === tid) editTodoId = null;
     await refresh();
     toast('Aufgabe gelöscht');
   });
@@ -724,6 +721,34 @@ function openModal(id) {
 }
 
 $('addBtn').onclick = () => openModal(null);
+
+// ERP-Feld: eigene gestylte Auswahlliste (Combobox) statt nativem <datalist> — das OS-Popup ist
+// nicht stylebar (erschien im Dark-Mode schwarz). Freitext bleibt möglich.
+const ERP_OPTIONS = ['SAP S/4HANA', 'SAP Business One', 'SAP ERP / ECC', 'Microsoft Dynamics 365 Business Central', 'Microsoft Dynamics NAV (Navision)', 'Microsoft Dynamics 365 Finance & Operations', 'Odoo', 'Sage 100', 'Sage 50', 'Lexware', 'DATEV', 'abas ERP', 'proALPHA', 'Infor LN', 'Oracle NetSuite', 'Oracle ERP Cloud', 'weclapp', 'Xentral', 'JTL-Wawi', 'Comarch ERP', 'myfactory', 'Haufe X360'];
+(function initErpCombo() {
+  const input = F('erp'), list = $('erpList');
+  if (!input || !list) return;
+  const renderList = () => {
+    const q = input.value.trim().toLowerCase();
+    const matches = ERP_OPTIONS.filter(o => o.toLowerCase().includes(q));
+    if (!matches.length) { list.hidden = true; list.innerHTML = ''; return; }
+    list.innerHTML = matches.map(o => `<li>${esc(o)}</li>`).join('');
+    list.hidden = false;
+  };
+  input.addEventListener('focus', renderList);
+  input.addEventListener('input', renderList);
+  input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 120));
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !list.hidden) { list.hidden = true; e.stopPropagation(); }
+  });
+  list.addEventListener('mousedown', e => {
+    const li = e.target.closest('li');
+    if (!li) return;
+    e.preventDefault();              // Fokus im Input halten (kein Blur, bevor der Wert gesetzt ist)
+    input.value = li.textContent;
+    list.hidden = true;
+  });
+})();
 
 function markInvalid(field) {
   const el = F(field);

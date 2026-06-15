@@ -120,7 +120,7 @@
       <div class="grid3">
         <div class="field"><label>Importer</label><select id="f_importer"></select></div>
         <div class="field"><label>BPMN erstellt</label><select id="f_bpmn"></select></div>
-        <div class="field"><label>ERP</label><input id="f_erp" placeholder="z. B. SAP, Navision" list="erpList"><datalist id="erpList"><option value="SAP S/4HANA"><option value="SAP Business One"><option value="SAP ERP / ECC"><option value="Microsoft Dynamics 365 Business Central"><option value="Microsoft Dynamics NAV (Navision)"><option value="Microsoft Dynamics 365 Finance &amp; Operations"><option value="Odoo"><option value="Sage 100"><option value="Sage 50"><option value="Lexware"><option value="DATEV"><option value="abas ERP"><option value="proALPHA"><option value="Infor LN"><option value="Oracle NetSuite"><option value="Oracle ERP Cloud"><option value="weclapp"><option value="Xentral"><option value="JTL-Wawi"><option value="Comarch ERP"><option value="myfactory"><option value="Haufe X360"></datalist></div>
+        <div class="field"><label>ERP</label><div class="combo" id="erpCombo"><input id="f_erp" placeholder="z. B. SAP, Navision" autocomplete="off"><ul class="combo-list" id="erpList" hidden></ul></div></div>
       </div>
       <div class="field full"><label>Lagerort Daten</label><input id="f_lagerort" placeholder="Pfad / System, wo die Daten liegen"></div>
       <div class="field full"><label>Userstory / Task</label><textarea id="f_userstory" placeholder="Aktuelle Story bzw. Aufgabe …"></textarea></div>
