@@ -294,6 +294,15 @@ tr.detail .dfield .dval{font-size:13.5px;color:var(--ink);white-space:pre-wrap;w
 .kbox h4{font-family:'Fraunces',serif;font-weight:500;font-size:18px;margin-bottom:16px;display:flex;align-items:center;gap:10px}
 .kbox h4 .cnt{font-family:'IBM Plex Sans',sans-serif;font-size:12px;font-weight:500;color:var(--ink-soft);background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:1px 9px}
 .kplaceholder{color:var(--muted);font-size:13px}
+.kbox h4 .kedit{all:unset;cursor:pointer;margin-left:auto;font-family:'IBM Plex Sans',sans-serif;font-size:12.5px;font-weight:600;color:var(--accent);border:1px solid var(--line);border-radius:8px;padding:5px 11px;transition:.12s}
+.kbox h4 .kedit:hover{background:var(--accent-soft)}
+.ksub{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);margin:18px 0 9px}
+.ksub:first-of-type{margin-top:0}
+.kdgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
+.kfld .kl{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin-bottom:3px}
+.kfld .kv{font-size:13.5px;word-break:break-word}
+.kfld.full{grid-column:1/-1}
+.kfld.full .kv{white-space:pre-wrap;line-height:1.5}
 @media(max-width:900px){.kcols{grid-template-columns:1fr}}
 
 /* Termine list */

@@ -82,6 +82,16 @@ function prioPill(id) {
   return `<span class="pill" style="background:${o.soft};color:${o.color}">${o.label}</span>`;
 }
 
+// Formatiert einen Feldwert für die Stammdaten-Anzeige (Pills/Prio/Datum/Text), nutzt COLS-Metadaten.
+function fieldVal(k, key) {
+  const c = COLS.find(x => x.k === key);
+  const v = k[key];
+  if (c && c.pill) return pill(c.pill, v);
+  if (c && c.prio) return prioPill(v);
+  if (c && c.date) return v ? fmtD(v) : '<span style="color:var(--muted)">–</span>';
+  return esc(v) || '<span style="color:var(--muted)">–</span>';
+}
+
 // --- Filter dynamisch (Verantwortliche / Länder aus den Daten) ---
 function refreshFilters() {
   const vers = [...new Set(kunden.map(k => k.verantwortlich).filter(Boolean))].sort();
@@ -145,6 +155,14 @@ function renderCards() {
   el.querySelectorAll('.card').forEach(c => c.onclick = () => { location.hash = 'kunde-' + c.dataset.id; });
 }
 
+// Stammdaten-Gruppierung für die Kunden-Seite.
+const STAMM_GROUPS = [
+  ['Status & Einordnung', ['status', 'prio', 'sw', 'importer', 'bpmn']],
+  ['Kontakt',             ['verantwortlich', 'ap', 'kanal', 'land', 'erp']],
+  ['Termine',             ['letzter', 'naechster']],
+];
+const STAMM_LONG = ['lagerort', 'userstory', 'notizen'];
+
 // --- Kunden-Seite (Einzelansicht), per Hash geroutet ---
 function showKundeSeite(id) {
   const k = kunden.find(x => x.id === id);
@@ -175,12 +193,25 @@ function renderKundeSeite() {
           <div class="kplaceholder">— wird in einem der nächsten Schritte ergänzt —</div></div>
       </div>
       <div>
-        <div class="kbox"><h4>Stammdaten</h4><div class="kplaceholder">— folgt —</div></div>
+        <div class="kbox"><h4>Stammdaten <button class="kedit" id="kedit">Bearbeiten</button></h4>${(() => {
+          const grp = STAMM_GROUPS.map(([titel, keys]) => `
+            <div class="ksub">${titel}</div>
+            <div class="kdgrid">${keys.map(key => {
+              const c = COLS.find(x => x.k === key);
+              return `<div class="kfld"><div class="kl">${c.l}</div><div class="kv">${fieldVal(k, key)}</div></div>`;
+            }).join('')}</div>`).join('');
+          const lang = STAMM_LONG.map(key => {
+            const c = COLS.find(x => x.k === key);
+            return `<div class="kfld full"><div class="kl">${c.l}</div><div class="kv">${fieldVal(k, key)}</div></div>`;
+          }).join('');
+          return grp + '<div class="kdgrid" style="margin-top:12px">' + lang + '</div>';
+        })()}</div>
         <div class="kbox"><h4>Aufgaben (To-dos) <span class="cnt">${(k.todos || []).length}</span></h4>
           <div class="kplaceholder">— folgt —</div></div>
       </div>
     </div>`;
   $('kback').onclick = () => { location.hash = ''; };
+  $('kedit').onclick = () => openModal(currentKundeId);
 }
 function applyRoute() {
   const m = location.hash.match(/^#kunde-(.+)$/);
@@ -253,7 +284,8 @@ function markInvalid(field) {
 
 $('f_save').onclick = async () => {
   const id = F('id').value;
-  const o = id ? { id } : {};
+  const base = id ? { ...(kunden.find(x => x.id === id) || { id }) } : {};
+  const o = base;
   FIELDS.forEach(f => { o[f] = F(f).value.trim ? F(f).value.trim() : F(f).value; });
 
   // Validierung: Pflichtfeld + Datums-Plausibilität.
@@ -282,6 +314,7 @@ $('f_delete').onclick = async () => {
   await store.deleteKunde(id);
   $('ov').classList.remove('show');
   await refresh();
+  if (location.hash) location.hash = '';
   toast('Gelöscht');
 };
 
