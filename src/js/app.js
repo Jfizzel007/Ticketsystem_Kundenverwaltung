@@ -35,6 +35,7 @@ function esc(s) {
 }
 function fmtD(d) {
   if (!d) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return esc(d);   // Nicht-ISO (z. B. aus Hand-Import) unverändert + sicher zeigen
   const [y, m, dd] = d.split('-');
   return `${dd}.${m}.${y.slice(2)}`;
 }
@@ -524,7 +525,9 @@ function renderKundeSeite() {
     if (!confirm('Diesen Gesprächseintrag löschen?')) return;
     const id = currentKundeId;
     await queueWrite(id, k => ({ ...k, gespraeche: (k.gespraeche || []).filter((_, idx) => idx !== gi) }));
+    // Index-Drift vermeiden: offener Editor zeigt auf einen Original-Index; Löschen kompaktiert das Array.
     if (editGespraechIdx === gi) { editGespraechIdx = null; gMode = 'notiz'; }
+    else if (editGespraechIdx !== null && gi < editGespraechIdx) editGespraechIdx--;   // nachrücken
     qaOpenIdx = null;   // nach Löschen verschieben sich Indizes → Aufklapp-Status sicher zurücksetzen
     await refresh();
     toast('Eintrag gelöscht');
@@ -593,7 +596,9 @@ function renderKundeSeite() {
     if (!confirm('Diese Aufgabe löschen?')) return;
     const id = currentKundeId;
     await queueWrite(id, k => ({ ...k, todos: (k.todos || []).filter((_, idx) => idx !== i) }));
+    // Index-Drift vermeiden: offenen Inline-Edit-Index ans kompaktierte Array anpassen
     if (editTodoIdx === i) editTodoIdx = null;
+    else if (editTodoIdx !== null && i < editTodoIdx) editTodoIdx--;
     await refresh();
     toast('Aufgabe gelöscht');
   });

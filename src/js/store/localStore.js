@@ -121,5 +121,7 @@ export async function importAll(data) {
   if (!data || !Array.isArray(data.kunden)) {
     throw new Error('Ungültiges Backup: { kunden: [...] } erwartet.');
   }
-  write({ kunden: data.kunden });
+  // Jeden Datensatz normalisieren (Listen-Felder als Arrays) UND eine fehlende id ergänzen —
+  // sonst lassen sich importierte Kunden später nicht über saveKunde/deleteKunde bearbeiten.
+  write({ kunden: data.kunden.map(k => normalize({ ...k, id: k.id || uid() })) });
 }
