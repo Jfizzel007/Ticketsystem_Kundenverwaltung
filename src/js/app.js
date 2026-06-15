@@ -23,6 +23,8 @@ let navView = 'heute';       // zuletzt gewählte Sidebar-Ansicht (heute|kunden|
 let selKanal = 'telefon';    // gewählter Kanal für neue Gesprächsnotiz
 let editGespraechIdx = null; // Original-Index des gerade bearbeiteten Gesprächs (oder null)
 let editTodoIdx = null;      // Original-Index des gerade bearbeiteten To-dos (oder null)
+let privacy = false;         // Kundenmodus: Karten unkenntlich (Blur + Namens-Platzhalter)
+let revealedId = null;       // im Kundenmodus aktuell aufgedeckte Karte (immer nur EINE)
 
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
@@ -90,14 +92,35 @@ function prioPill(id) {
   return `<span class="pill" style="background:${o.soft};color:${o.color}">${o.label}</span>`;
 }
 
+const dash = '<span style="color:var(--muted)">–</span>';
+
+// Kanal-Feld (frei: Telefon ODER E-Mail) als klickbaren tel:/mailto:-Link, sonst Klartext.
+function kanalLink(v) {
+  const s = (v == null ? '' : String(v)).trim();
+  if (!s) return dash;
+  if (s.includes('@')) return `<a class="chlink" href="mailto:${esc(s)}">${esc(s)}</a>`;
+  const tel = s.replace(/[^\d+]/g, '');
+  if (tel.length >= 4) return `<a class="chlink" href="tel:${esc(tel)}">${esc(s)}</a>`;
+  return esc(s);   // weder Mail noch plausible Nummer → kein toter Link
+}
+
+// Pfad-/Lagerort-Feld: per Klick in die Zwischenablage kopierbar (Klartext bleibt lesbar).
+function copyField(v) {
+  const s = (v == null ? '' : String(v)).trim();
+  if (!s) return dash;
+  return `<span class="copyval" data-copy="${esc(s)}" title="Klicken zum Kopieren">${esc(s)} <span class="copyic">⧉</span></span>`;
+}
+
 // Formatiert einen Feldwert für die Stammdaten-Anzeige (Pills/Prio/Datum/Text), nutzt COLS-Metadaten.
 function fieldVal(k, key) {
   const c = COLS.find(x => x.k === key);
   const v = k[key];
+  if (key === 'kanal') return kanalLink(v);
+  if (key === 'lagerort') return copyField(v);
   if (c && c.pill) return pill(c.pill, v);
   if (c && c.prio) return prioPill(v);
-  if (c && c.date) return v ? fmtD(v) : '<span style="color:var(--muted)">–</span>';
-  return esc(v) || '<span style="color:var(--muted)">–</span>';
+  if (c && c.date) return v ? fmtD(v) : dash;
+  return esc(v) || dash;
 }
 
 // --- Filter dynamisch (Verantwortliche / Länder aus den Daten) ---
@@ -177,12 +200,14 @@ function renderCards() {
     return;
   }
   const t = today();
-  el.innerHTML = rows.map(k => {
+  el.innerHTML = rows.map((k, idx) => {
     const over = k.naechster && k.naechster < t && k.status !== 'live';
+    const masked = privacy && k.id !== revealedId;   // im Kundenmodus alles außer der aufgedeckten Karte
+    const name = masked ? `Kunde #${esc(k.nr || (idx + 1))}` : (esc(k.kunde) || '—');
     const sub = [k.ap, k.land, k.erp].filter(Boolean).map(esc).join(' · ') || '—';
-    return `<div class="card" data-id="${k.id}">
+    return `<div class="card ${masked ? 'blur' : ''}" data-id="${k.id}">
       <div class="crow1">${pill(STATUS, k.status)}${prioPill(k.prio)}</div>
-      <h3 class="cname">${esc(k.kunde) || '—'}</h3>
+      <h3 class="cname">${name}</h3>
       <div class="csub">${sub}</div>
       <div class="cfacts">
         <div><div class="cl">Verantwortlich</div><div class="cv">${esc(k.verantwortlich) || '–'}</div></div>
@@ -191,8 +216,35 @@ function renderCards() {
       </div>
     </div>`;
   }).join('');
-  el.querySelectorAll('.card').forEach(c => c.onclick = () => { location.hash = 'kunde-' + c.dataset.id; });
+  el.querySelectorAll('.card').forEach(c => c.onclick = () => {
+    if (privacy) {
+      // Kundenmodus: Klick deckt genau diese Karte auf (erneuter Klick = wieder zu), KEINE Navigation
+      revealedId = (revealedId === c.dataset.id) ? null : c.dataset.id;
+      renderCards();
+    } else {
+      location.hash = 'kunde-' + c.dataset.id;
+    }
+  });
 }
+
+// --- Kundenmodus / Privacy-Blur (reiner UI-State, nicht persistiert) ---
+function togglePrivacy() {
+  privacy = !privacy;
+  revealedId = null;
+  if ($('privBtn')) {
+    $('privBtn').classList.toggle('on', privacy);
+    $('privBtn').setAttribute('aria-pressed', privacy ? 'true' : 'false');
+  }
+  renderCards();
+  toast(privacy ? 'Kundenmodus an — Karten unkenntlich' : 'Kundenmodus aus');
+}
+$('privBtn').onclick = togglePrivacy;
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'p' || e.key === 'P')) {
+    e.preventDefault();
+    togglePrivacy();
+  }
+});
 
 // Stammdaten-Gruppierung für die Kunden-Seite.
 const STAMM_GROUPS = [
@@ -298,6 +350,17 @@ function renderKundeSeite() {
 
   $('kback').onclick = () => { location.hash = ''; };
   $('kedit').onclick = () => openModal(currentKundeId);
+
+  // Klickbare Kanäle: Pfad/Lagerort per Klick in die Zwischenablage kopieren (tel:/mailto: laufen nativ).
+  $('view-kunde').querySelectorAll('.copyval').forEach(el => el.onclick = async () => {
+    const val = el.dataset.copy;
+    try {
+      await navigator.clipboard.writeText(val);
+      toast('In Zwischenablage kopiert');
+    } catch {
+      toast('Kopieren nicht möglich');
+    }
+  });
 
   // Kanal-Chips: nur State + aktive Klasse umschalten (KEIN Re-Render, sonst geht der Textfeld-Inhalt verloren)
   $('view-kunde').querySelectorAll('.chip').forEach(c => c.onclick = () => {
