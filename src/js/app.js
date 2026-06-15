@@ -19,27 +19,6 @@ document.getElementById('collapseBtn').onclick = () =>
 // Lokale Arbeitskopie der Kundenliste; via refresh() aus dem Store befüllt.
 let kunden = [];
 
-// Felder, die in der aufklappbaren Detailzeile voll lesbar gezeigt werden.
-const LONG_FIELDS = ['notizen', 'userstory', 'lagerort'];
-// IDs der aktuell aufgeklappten Zeilen (bleibt über Re-Render erhalten).
-const expanded = new Set();
-
-// Ausgeblendete Spalten (UI-Präferenz, eigener Key). NR/Kunde nie ausblendbar.
-// Standardmäßig nur Kernspalten sichtbar -> aufgeräumte Übersicht statt 17-Spalten-
-// "Excel". Die übrigen Felder bleiben per "Spalten" zuschaltbar und im Detail-Panel
-// voll sichtbar. Greift nur beim ersten Start; eine eigene Spalten-Wahl bleibt erhalten.
-const COL_KEY = 'werkbank_cols';
-const DEFAULT_HIDDEN = ['ap', 'kanal', 'letzter', 'importer', 'bpmn', 'lagerort', 'erp', 'land', 'notizen', 'userstory'];
-let hiddenCols;
-const savedCols = localStorage.getItem(COL_KEY);
-if (savedCols === null) {
-  hiddenCols = new Set(DEFAULT_HIDDEN);
-} else {
-  hiddenCols = new Set();
-  try { const a = JSON.parse(savedCols); if (Array.isArray(a)) hiddenCols = new Set(a); } catch {}
-}
-hiddenCols.delete('nr'); hiddenCols.delete('kunde');
-const visibleCols = () => COLS.filter(c => !hiddenCols.has(c.k));
 
 // --- Hilfen ---
 const $ = id => document.getElementById(id);
@@ -70,8 +49,8 @@ document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
   if (v === 'termine') renderTermine();
 });
 
-// --- Suche & Filter: bei Eingabe Tabelle neu rendern ---
-['search', 'fStatus', 'fVer', 'fLand'].forEach(id => $(id).addEventListener('input', renderTable));
+// --- Suche & Filter: bei Eingabe Karten neu rendern ---
+['search', 'fStatus', 'fVer', 'fLand'].forEach(id => $(id).addEventListener('input', renderCards));
 
 // --- Statistik-Leiste ---
 function renderStats() {
@@ -125,17 +104,9 @@ function sortRows(rows) {
   });
 }
 
-// --- Tabelle ---
-function renderTable() {
+// --- Karten-Raster ---
+function renderCards() {
   refreshFilters();
-  const cols = visibleCols();
-  $('thead').innerHTML = '<tr>' + cols.map(c => `<th class="${c.s || ''}" data-k="${c.k}">${c.l}<span class="ar">${sortKey === c.k ? (sortDir > 0 ? '▲' : '▼') : '↕'}</span></th>`).join('') + '</tr>';
-  $('thead').querySelectorAll('th').forEach(th => th.onclick = () => {
-    const k = th.dataset.k;
-    if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
-    renderTable();
-  });
-
   const q = $('search').value.trim().toLowerCase();
   const fs = $('fStatus').value, fv = $('fVer').value, fl = $('fLand').value;
   let rows = kunden.filter(k => {
@@ -147,50 +118,28 @@ function renderTable() {
   });
   sortRows(rows);
 
-  const tbody = $('tbody');
+  const el = $('cards');
   if (!rows.length) {
     const leer = !kunden.length;
-    tbody.innerHTML = `<tr><td colspan="${cols.length}"><div class="empty"><div class="big">${leer ? 'Noch keine Kunden' : 'Keine Treffer'}</div><div>${leer ? 'Lege deinen ersten Kunden an.' : 'Filter anpassen.'}</div></div></td></tr>`;
+    el.innerHTML = `<div class="empty"><div class="big">${leer ? 'Noch keine Kunden' : 'Keine Treffer'}</div><div>${leer ? 'Lege deinen ersten Kunden an.' : 'Filter anpassen.'}</div></div>`;
     return;
   }
-
   const t = today();
-  tbody.innerHTML = rows.map(k => {
-    const hasLong = LONG_FIELDS.some(f => k[f]);
-    const open = expanded.has(k.id);
-    const tr = '<tr data-id="' + k.id + '">' + cols.map(c => {
-      const v = k[c.k];
-      if (c.k === 'nr') {
-        const arrow = hasLong
-          ? `<button class="exp ${open ? 'open' : ''}" data-exp="${k.id}" title="Details ein-/ausklappen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="9 6 15 12 9 18"/></svg></button>`
-          : '<span class="exp ph"></span>';
-        return `<td class="nr ${c.s || ''}"><span class="nrwrap">${arrow}${esc(v)}</span></td>`;
-      }
-      if (c.pill) return `<td class="${c.s || ''}">${pill(c.pill, v)}</td>`;
-      if (c.prio) return `<td class="${c.s || ''}">${prioPill(v)}</td>`;
-      if (c.date) {
-        const over = c.dead && v && v < t && k.status !== 'live';
-        return `<td class="date ${over ? 'over' : ''} ${c.s || ''}">${fmtD(v)}</td>`;
-      }
-      const cls = [c.cls, c.s, c.trunc ? 'trunc' : ''].filter(Boolean).join(' ');
-      return `<td class="${cls}" ${c.trunc ? `title="${esc(v)}"` : ''}>${esc(v) || '<span style="color:var(--muted)">–</span>'}</td>`;
-    }).join('') + '</tr>';
-    if (!open || !hasLong) return tr;
-    const detail = LONG_FIELDS.filter(f => k[f]).map(f => {
-      const label = COLS.find(c => c.k === f).l;
-      return `<div class="dfield"><div class="dlabel">${label}</div><div class="dval">${esc(k[f])}</div></div>`;
-    }).join('');
-    return tr + `<tr class="detail" data-detail="${k.id}"><td colspan="${cols.length}"><div class="detail-box">${detail}</div></td></tr>`;
+  el.innerHTML = rows.map(k => {
+    const over = k.naechster && k.naechster < t && k.status !== 'live';
+    const sub = [k.ap, k.land, k.erp].filter(Boolean).map(esc).join(' · ') || '—';
+    return `<div class="card" data-id="${k.id}">
+      <div class="crow1">${pill(STATUS, k.status)}${prioPill(k.prio)}</div>
+      <h3 class="cname">${esc(k.kunde) || '—'}</h3>
+      <div class="csub">${sub}</div>
+      <div class="cfacts">
+        <div><div class="cl">Verantwortlich</div><div class="cv">${esc(k.verantwortlich) || '–'}</div></div>
+        <div><div class="cl">Software</div><div class="cv">${pill(SW, k.sw)}</div></div>
+        <div class="cfull"><div class="cl">Nächster Termin</div><div class="cv mono ${over ? 'over' : ''}">${over ? '⚠ ' : ''}${fmtD(k.naechster) || '–'}</div></div>
+      </div>
+    </div>`;
   }).join('');
-
-  // Klick auf Zeile öffnet Modal; Klick auf den Pfeil klappt nur Details auf.
-  tbody.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => openModal(tr.dataset.id));
-  tbody.querySelectorAll('.exp[data-exp]').forEach(btn => btn.onclick = e => {
-    e.stopPropagation();
-    const id = btn.dataset.exp;
-    if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
-    renderTable();
-  });
+  el.querySelectorAll('.card').forEach(c => c.onclick = () => openModal(c.dataset.id));
 }
 
 // --- Termine ---
@@ -351,38 +300,11 @@ $('csvBtn').onclick = async () => {
   toast('CSV exportiert');
 };
 
-// --- Dichte-Umschalter (kompakt/komfortabel; UI-Präferenz, eigener Key) ---
-const DENSITY_KEY = 'werkbank_density';
-function applyDensity(dense) {
-  $('app').classList.toggle('dense', dense);
-  $('densityBtn').classList.toggle('on', dense);
-  localStorage.setItem(DENSITY_KEY, dense ? '1' : '0');
-}
-applyDensity(localStorage.getItem(DENSITY_KEY) === '1');
-$('densityBtn').onclick = () => applyDensity(!$('app').classList.contains('dense'));
-
-// --- Spalten ein-/ausblenden (Popover mit Checkboxen) ---
-function renderColMenu() {
-  $('colPop').innerHTML = COLS.map(c => {
-    const fixed = c.k === 'nr' || c.k === 'kunde';
-    const checked = !hiddenCols.has(c.k);
-    return `<label class="colitem ${fixed ? 'fixed' : ''}"><input type="checkbox" data-col="${c.k}" ${checked ? 'checked' : ''} ${fixed ? 'disabled' : ''}>${c.l}</label>`;
-  }).join('');
-  $('colPop').querySelectorAll('input[data-col]').forEach(cb => cb.onchange = () => {
-    if (cb.checked) hiddenCols.delete(cb.dataset.col); else hiddenCols.add(cb.dataset.col);
-    localStorage.setItem(COL_KEY, JSON.stringify([...hiddenCols]));
-    renderTable();
-  });
-}
-renderColMenu();
-$('colBtn').onclick = () => { $('colPop').hidden = !$('colPop').hidden; };
-document.addEventListener('click', e => { if (!e.target.closest('.colmenu')) $('colPop').hidden = true; });
-
 // --- Daten laden & alles neu rendern ---
 async function refresh() {
   kunden = await store.listKunden();
   renderStats();
-  renderTable();
+  renderCards();
   if ($('view-termine').style.display !== 'none') renderTermine();
 }
 

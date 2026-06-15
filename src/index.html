@@ -20,7 +20,7 @@
     </div>
     <nav class="nav">
       <button data-view="kunden" class="active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>Kundentabelle
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>Übersicht
       </button>
       <button data-view="termine">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Termine
@@ -39,7 +39,7 @@
     <!-- KUNDEN -->
     <section id="view-kunden">
       <div class="head">
-        <div><h1>Kundentabelle</h1><div class="sub">Alle Kunden &amp; Rollout-Status auf einen Blick.</div></div>
+        <div><h1>Übersicht</h1><div class="sub">Alle Kunden &amp; Rollout-Status auf einen Blick.</div></div>
         <button class="btn" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Neuer Kunde</button>
       </div>
       <div class="stats" id="stats"></div>
@@ -48,17 +48,8 @@
         <select class="filter" id="fStatus"><option value="">Alle Status</option></select>
         <select class="filter" id="fVer"><option value="">Alle Verantwortlichen</option></select>
         <select class="filter" id="fLand"><option value="">Alle Länder</option></select>
-        <button class="tool-btn" id="densityBtn" title="Dichte: kompakt/komfortabel">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>Dichte
-        </button>
-        <div class="colmenu">
-          <button class="tool-btn" id="colBtn" title="Spalten ein-/ausblenden">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="18"/><rect x="14" y="3" width="7" height="18"/></svg>Spalten
-          </button>
-          <div class="colmenu-pop" id="colPop" hidden></div>
-        </div>
       </div>
-      <div class="tablewrap"><table id="tbl"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+      <div class="cards" id="cards"></div>
     </section>
 
     <!-- TERMINE -->
