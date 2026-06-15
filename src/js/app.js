@@ -122,6 +122,20 @@ function searchHay(k) {
   return parts.join(' ').toLowerCase();
 }
 
+// Serialisiert Store-Schreibzugriffe: jeder Vorgang liest den FRISCHEN Stand aus dem Store, bevor er
+// schreibt. So überschreibt schnelles Abhaken/Anlegen keine parallele Änderung (kein Lost-Update).
+// mutate(frischerKunde) -> neues Kunde-Objekt. Der Aufrufer sieht das echte Ergebnis (await), die
+// interne Kette läuft auch nach einem Fehler weiter.
+let writeChain = Promise.resolve();
+function queueWrite(id, mutate) {
+  const run = writeChain.then(async () => {
+    const k = await store.getKunde(id);
+    if (k) await store.saveKunde(mutate(k));
+  });
+  writeChain = run.catch(() => {});
+  return run;
+}
+
 // --- Karten-Raster ---
 function renderCards() {
   refreshFilters();
@@ -245,34 +259,37 @@ function renderKundeSeite() {
     const text = $('gtext').value.trim();
     const datum = $('gdatum').value || today();
     if (!text) { $('gtext').classList.add('invalid'); $('gtext').focus(); toast('Bitte eine Notiz eingeben'); return; }
-    const k = kunden.find(x => x.id === currentKundeId);
-    if (!k) return;
-    $('gsave').disabled = true;                       // Doppelklick-Schutz (Re-Render ersetzt den Button)
-    const updated = { ...k, gespraeche: [...(k.gespraeche || []), { datum, kanal: selKanal, text }] };
-    await store.saveKunde(updated);
-    await refresh();           // re-rendert die Kunden-Seite (currentKundeId bleibt gesetzt)
-    toast('Eintrag gespeichert');
+    const id = currentKundeId;
+    if (!kunden.find(x => x.id === id)) return;
+    $('gsave').disabled = true;                       // Doppelklick-Schutz (Button sofort gesperrt)
+    try {
+      await queueWrite(id, k => ({ ...k, gespraeche: [...(k.gespraeche || []), { datum, kanal: selKanal, text }] }));
+      await refresh();           // re-rendert die Kunden-Seite (currentKundeId bleibt gesetzt)
+      toast('Eintrag gespeichert');
+    } catch { $('gsave').disabled = false; toast('Speichern fehlgeschlagen'); }
   };
-  // To-do abhaken (über den Store)
+  // To-do abhaken (über den Store, serialisiert)
   $('view-kunde').querySelectorAll('input[data-ti]').forEach(cb => cb.onchange = async () => {
-    const i = +cb.dataset.ti;
-    const k = kunden.find(x => x.id === currentKundeId);
-    if (!k || !k.todos[i]) return;
-    const todos = k.todos.map((t, idx) => idx === i ? { ...t, erledigt: cb.checked } : t);
-    await store.saveKunde({ ...k, todos });
-    await refresh();
+    const i = +cb.dataset.ti, checked = cb.checked, id = currentKundeId;
+    cb.disabled = true;
+    try {
+      await queueWrite(id, k => ({ ...k, todos: (k.todos || []).map((t, idx) => idx === i ? { ...t, erledigt: checked } : t) }));
+      await refresh();
+    } catch { cb.disabled = false; toast('Speichern fehlgeschlagen'); }
   });
   // Neues To-do hinzufügen
   $('tdnew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('tdadd').click(); } };
   $('tdadd').onclick = async () => {
     const text = $('tdnew').value.trim();
     if (!text) { $('tdnew').classList.add('invalid'); $('tdnew').focus(); toast('Bitte eine Aufgabe eingeben'); return; }
-    const k = kunden.find(x => x.id === currentKundeId);
-    if (!k) return;
-    $('tdadd').disabled = true;                       // Doppelklick-Schutz (Re-Render ersetzt den Button)
-    await store.saveKunde({ ...k, todos: [...(k.todos || []), { text, erledigt: false }] });
-    await refresh();
-    toast('Aufgabe hinzugefügt');
+    const id = currentKundeId;
+    if (!kunden.find(x => x.id === id)) return;
+    $('tdadd').disabled = true;                       // Doppelklick-Schutz (Button sofort gesperrt)
+    try {
+      await queueWrite(id, k => ({ ...k, todos: [...(k.todos || []), { text, erledigt: false }] }));
+      await refresh();
+      toast('Aufgabe hinzugefügt');
+    } catch { $('tdadd').disabled = false; toast('Aufgabe konnte nicht gespeichert werden'); }
   };
 }
 function applyRoute() {
