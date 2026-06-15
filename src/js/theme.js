@@ -20,7 +20,8 @@ const THEMES = [
 
 function current() {
   const saved = localStorage.getItem(THEME_KEY);
-  return THEMES.some(t => t.id === saved) ? saved : 'standard';
+  // Default beim ersten Start = "hell" (Spec/CLAUDE.md §3: Standard = hell).
+  return THEMES.some(t => t.id === saved) ? saved : 'hell';
 }
 
 function apply(id) {
