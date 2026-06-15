@@ -111,8 +111,10 @@ export async function deleteKunde(id) {
   write(data);
 }
 
+// Backup: vollständiger Datenbestand. normalize stellt sicher, dass JEDER Datensatz die
+// Listen-Felder (gespraeche/todos) explizit enthält — auch nie-gespeicherte Alt-Datensätze.
 export async function exportAll() {
-  return read();
+  return { kunden: read().kunden.map(normalize) };
 }
 
 export async function importAll(data) {
