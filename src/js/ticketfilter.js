@@ -1,5 +1,7 @@
-// Reine Such-/Filterlogik der Ticket-Liste — bewusst OHNE DOM-Bezug, damit sie
-// unabhängig (Node) testbar ist und app.js sie nur noch rendert.
+// Reine Such-/Filter-/Sortierlogik — bewusst OHNE DOM-Bezug, damit sie unabhängig
+// (Node) testbar ist und app.js sie nur noch rendert.
+
+import { PRIO, STATUS_ORDER } from './schema.js';
 
 // Anzeige-Schlüssel eines Tickets, z. B. „WEB-12" (Projekt-key + laufende nr).
 export function ticketKey(t, projMap) {
@@ -29,4 +31,17 @@ export function filterTickets(tickets, projMap, f = {}) {
 export function sortByKey(tickets, projMap) {
   return [...tickets].sort((a, b) =>
     ticketKey(a, projMap).localeCompare(ticketKey(b, projMap), undefined, { numeric: true }));
+}
+
+// Flexible Sortierung (Backlog): key ∈ {prio, status, key, titel}, dir ∈ {asc, desc}.
+// Tie-Break immer nach nr. Kopiert das Array (Original unverändert).
+export function sortTickets(tickets, projMap, key = 'prio', dir = 'asc') {
+  const sign = dir === 'desc' ? -1 : 1;
+  const cmp = {
+    prio:   (a, b) => (PRIO[a.prioritaet]?.rank ?? 99) - (PRIO[b.prioritaet]?.rank ?? 99),
+    status: (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status),
+    titel:  (a, b) => (a.titel || '').localeCompare(b.titel || ''),
+    key:    (a, b) => ticketKey(a, projMap).localeCompare(ticketKey(b, projMap), undefined, { numeric: true }),
+  }[key] || (() => 0);
+  return [...tickets].sort((a, b) => sign * cmp(a, b) || ((a.nr || 0) - (b.nr || 0)));
 }

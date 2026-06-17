@@ -4,7 +4,7 @@
 
 import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
-import { filterTickets, sortByKey, ticketKey } from './ticketfilter.js';
+import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
@@ -21,8 +21,9 @@ const fmtDate = iso => {
 let tickets = [];                 // alle Tickets (normalisiert, sortiert)
 let projMap = {};                 // projekt_id -> Projekt
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
-let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board'
+let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '' };
+const backlogSort = { key: 'prio', dir: 'asc' };
 
 function pill(label, soft, color) {
   return `<span class="pill" style="background:${soft};color:${color}">${esc(label)}</span>`;
@@ -203,15 +204,46 @@ async function onDrop(evt) {
   }
 }
 
+// --- Backlog (Tickets ohne Sprint) -------------------------------------------
+
+function backlogRowHtml(t) {
+  const st = find(STATUS, t.status);
+  const ty = find(TYP, t.typ);
+  const pr = PRIO[t.prioritaet] || PRIO.mittel;
+  const labels = (t.labels || []).map(l => `<span class="ltag">${esc(l)}</span>`).join(' ');
+  return `<div class="brow" data-id="${esc(t.id)}">
+    <span style="color:${ty.color}" title="${esc(ty.label)}">${esc(ty.icon)}</span>
+    <span class="cv mono">${esc(ticketKey(t, projMap))}</span>
+    <span class="brow-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</span>
+    <span class="brow-labels">${labels}</span>
+    ${pill(pr.label, pr.soft, pr.color)}
+    ${pill(st.label, st.soft, st.color)}
+    <span class="brow-zust">${t.zustaendig ? esc(t.zustaendig) : '—'}</span>
+  </div>`;
+}
+
+function renderBacklog() {
+  const items = sortTickets(
+    tickets.filter(t => !t.sprint_id), projMap, backlogSort.key, backlogSort.dir);
+  const host = $('backlogList');
+  host.innerHTML = items.length
+    ? items.map(backlogRowHtml).join('')
+    : '<div class="empty"><div class="big">Backlog ist leer</div>Alle Tickets sind einem Sprint zugeordnet.</div>';
+  $('backlogSub').textContent = `${items.length} ${items.length === 1 ? 'Ticket' : 'Tickets'} ohne Sprint`;
+}
+
 // Aktive Ansicht rendern.
 function renderActive() {
-  if (view === 'board') renderBoard(); else render();
+  if (view === 'board') renderBoard();
+  else if (view === 'backlog') renderBacklog();
+  else render();
 }
 
 function showView(v) {
   view = v;
   $('view-tickets').style.display = v === 'tickets' ? '' : 'none';
   $('view-board').style.display = v === 'board' ? '' : 'none';
+  $('view-backlog').style.display = v === 'backlog' ? '' : 'none';
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === v));
   renderActive();
@@ -383,6 +415,17 @@ function wire() {
   $('board').addEventListener('click', e => {
     const card = e.target.closest('.bcard');
     if (card) openDetail(card.dataset.id);
+  });
+
+  $('backlogList').addEventListener('click', e => {
+    const row = e.target.closest('.brow');
+    if (row) openDetail(row.dataset.id);
+  });
+  $('backlogSort').addEventListener('change', e => { backlogSort.key = e.target.value; renderBacklog(); });
+  $('backlogDir').addEventListener('click', () => {
+    backlogSort.dir = backlogSort.dir === 'asc' ? 'desc' : 'asc';
+    $('backlogDir').textContent = backlogSort.dir === 'asc' ? '↑' : '↓';
+    renderBacklog();
   });
 
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
