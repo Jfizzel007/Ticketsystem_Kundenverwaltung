@@ -258,6 +258,61 @@ export async function addKommentar(ticket_id, k = {}) {
   return created;
 }
 
+// --- Sprints -----------------------------------------------------------------
+
+const SPRINT_STATI = ['geplant', 'aktiv', 'abgeschlossen'];
+
+// Sprints (optional je Projekt), sortiert nach Start, dann Anlegedatum.
+export async function listSprints(projekt_id) {
+  const all = read().sprints;
+  const list = projekt_id ? all.filter(s => s.projekt_id === projekt_id) : all;
+  return list.slice().sort((a, b) =>
+    (a.start || '').localeCompare(b.start || '') || (a.created_at || '').localeCompare(b.created_at || ''));
+}
+
+// Anlegen ODER aktualisieren. Geschäftsregel: pro Projekt höchstens EIN aktiver
+// Sprint — wird einer auf 'aktiv' gesetzt, fallen andere aktive desselben Projekts
+// auf 'geplant' zurück.
+export async function saveSprint(s) {
+  const data = read();
+  const status = SPRINT_STATI.includes(s.status) ? s.status : 'geplant';
+  let saved;
+  if (s.id) {
+    const i = data.sprints.findIndex(x => x.id === s.id);
+    if (i === -1) throw new Error(`Sprint ${s.id} nicht gefunden.`);
+    saved = { ...data.sprints[i], ...s, status, created_at: data.sprints[i].created_at };
+    data.sprints[i] = saved;
+  } else {
+    saved = {
+      id: uid(),
+      projekt_id: s.projekt_id ?? null,
+      name: s.name ?? '',
+      start: s.start ?? '',
+      ende: s.ende ?? '',
+      status,
+      created_at: nowIso(),
+    };
+    data.sprints.push(saved);
+  }
+  if (status === 'aktiv') {
+    for (const sp of data.sprints) {
+      if (sp.id !== saved.id && sp.projekt_id === saved.projekt_id && sp.status === 'aktiv') {
+        sp.status = 'geplant';
+      }
+    }
+  }
+  write(data);
+  return saved;
+}
+
+// Löscht den Sprint UND gibt zugeordnete Tickets frei (zurück in den Backlog).
+export async function deleteSprint(id) {
+  const data = read();
+  data.sprints = data.sprints.filter(s => s.id !== id);
+  for (const t of data.tickets) if (t.sprint_id === id) t.sprint_id = null;
+  write(data);
+}
+
 // --- Demo-Daten --------------------------------------------------------------
 
 // EINMALIG bei jungfräulichem Start (Key noch nie gesetzt) Demo anlegen. Wer alles

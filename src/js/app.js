@@ -20,6 +20,7 @@ const fmtDate = iso => {
 
 let tickets = [];                 // alle Tickets (normalisiert, sortiert)
 let projMap = {};                 // projekt_id -> Projekt
+let sprints = [];                 // alle Sprints (sortiert)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '' };
@@ -124,8 +125,16 @@ function boardCardHtml(t) {
 }
 
 function renderBoard() {
+  // Board zeigt NUR den aktiven Sprint (Entscheidung M4.2); ohne aktiven Sprint alle Tickets.
+  const act = activeSprint();
+  const boardTickets = act ? tickets.filter(t => t.sprint_id === act.id) : tickets;
+  const range = act && (act.start || act.ende) ? ` (${fmtD(act.start)} – ${fmtD(act.ende)})` : '';
+  $('boardSub').textContent = act
+    ? `Aktiver Sprint: ${act.name || '(ohne Name)'}${range}`
+    : 'Kein aktiver Sprint — alle Tickets';
+
   $('board').innerHTML = STATUS.map(s => {
-    const col = tickets
+    const col = boardTickets
       .filter(t => t.status === s.id)
       .sort((a, b) => (a.reihenfolge - b.reihenfolge) || (a.nr - b.nr));
     const cards = col.length
@@ -204,7 +213,28 @@ async function onDrop(evt) {
   }
 }
 
-// --- Backlog (Tickets ohne Sprint) -------------------------------------------
+// --- Backlog (Tickets ohne Sprint) + Sprint-Verwaltung -----------------------
+
+function renderSprints() {
+  const host = $('sprintList');
+  if (!sprints.length) {
+    host.innerHTML = '<div class="sub" style="padding:2px 0">Noch keine Sprints — lege einen an, um Tickets zu planen.</div>';
+    return;
+  }
+  host.innerHTML = sprints.map(sp => {
+    const count = tickets.filter(t => t.sprint_id === sp.id).length;
+    const range = (sp.start || sp.ende) ? `${fmtD(sp.start)} – ${fmtD(sp.ende)}` : '—';
+    const opts = ['geplant', 'aktiv', 'abgeschlossen']
+      .map(st => `<option value="${st}"${sp.status === st ? ' selected' : ''}>${st}</option>`).join('');
+    return `<div class="srow${sp.status === 'aktiv' ? ' active' : ''}">
+      <span class="srow-name">${esc(sp.name) || '(ohne Name)'}</span>
+      <span class="srow-range">${esc(range)}</span>
+      <span class="srow-count">${count} ${count === 1 ? 'Ticket' : 'Tickets'}</span>
+      <select class="filter srow-status" data-id="${esc(sp.id)}" title="Sprint-Status">${opts}</select>
+      <button class="linktext srow-del" data-id="${esc(sp.id)}">Löschen</button>
+    </div>`;
+  }).join('');
+}
 
 function backlogRowHtml(t) {
   const st = find(STATUS, t.status);
@@ -223,6 +253,7 @@ function backlogRowHtml(t) {
 }
 
 function renderBacklog() {
+  renderSprints();
   const items = sortTickets(
     tickets.filter(t => !t.sprint_id), projMap, backlogSort.key, backlogSort.dir);
   const host = $('backlogList');
@@ -260,6 +291,9 @@ function fillSelects(t) {
   $('f_prio').value = t.prioritaet;
   $('f_status').innerHTML = STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
   $('f_status').value = t.status;
+  $('f_sprint').innerHTML = '<option value="">— (Backlog)</option>' +
+    sprints.map(sp => `<option value="${esc(sp.id)}">${esc(sp.name) || '(ohne Name)'} · ${esc(sp.status)}</option>`).join('');
+  $('f_sprint').value = t.sprint_id || '';
 }
 
 function renderKommentare(list) {
@@ -331,6 +365,7 @@ async function saveDetail() {
       prioritaet: $('f_prio').value,
       zustaendig: $('f_zustaendig').value.trim(),
       labels: $('f_labels').value.split(',').map(s => s.trim()).filter(Boolean),
+      sprint_id: $('f_sprint').value || null,
     });
     closeDetail();
     await refresh();
@@ -387,13 +422,79 @@ async function changeStatus(newStatus) {
   }
 }
 
+// --- Sprint-Verwaltung (Handler) ---------------------------------------------
+
+async function saveNewSprint() {
+  const name = $('sprintName').value.trim();
+  if (!name) {
+    $('sprintName').classList.add('invalid');
+    $('sprintName').focus();
+    toast('Sprint-Name darf nicht leer sein.');
+    return;
+  }
+  const pid = Object.values(projMap)[0]?.id ?? null;   // MVP: erstes (einziges) Projekt
+  const btn = $('sprintSave');
+  btn.disabled = true;
+  try {
+    await store.saveSprint({ projekt_id: pid, name, start: $('sprintStart').value, ende: $('sprintEnde').value, status: 'geplant' });
+    $('sprintName').value = ''; $('sprintStart').value = ''; $('sprintEnde').value = '';
+    $('sprintName').classList.remove('invalid');
+    $('sprintForm').style.display = 'none';
+    await refresh();
+    toast('Sprint angelegt.');
+  } catch (e) {
+    toast('Sprint konnte nicht angelegt werden.');
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function changeSprintStatus(id, status) {
+  try {
+    await store.saveSprint({ id, status });   // Store erzwingt: max. 1 aktiver Sprint/Projekt
+    await refresh();
+    toast(`Sprint: ${status}`);
+  } catch (e) {
+    toast('Statuswechsel fehlgeschlagen.');
+    console.error(e);
+    await refresh();
+  }
+}
+
+async function removeSprint(id) {
+  try {
+    await store.deleteSprint(id);   // gibt zugeordnete Tickets frei (zurück in den Backlog)
+    await refresh();
+    toast('Sprint gelöscht — Tickets zurück im Backlog.');
+  } catch (e) {
+    toast('Löschen fehlgeschlagen.');
+    console.error(e);
+  }
+}
+
 // --- Laden / Wiring ----------------------------------------------------------
 
 async function load() {
-  const [tk, projekte] = await Promise.all([store.listTickets(), store.listProjekte()]);
+  const [tk, projekte, sp] = await Promise.all([
+    store.listTickets(), store.listProjekte(), store.listSprints(),
+  ]);
   projMap = Object.fromEntries(projekte.map(p => [p.id, p]));
   tickets = sortByKey(tk, projMap);
+  sprints = sp;
 }
+
+// Der (erste) aktive Sprint — Basis fürs Board. null, wenn keiner aktiv ist.
+function activeSprint() {
+  return sprints.find(s => s.status === 'aktiv') || null;
+}
+
+// Datum nur (TT.MM.JJJJ) — leer bei fehlendem Wert.
+const fmtD = d => {
+  if (!d) return '';
+  const x = new Date(d);
+  return isNaN(x) ? '' : x.toLocaleDateString('de-DE');
+};
 
 async function refresh() {
   await load();
@@ -426,6 +527,28 @@ function wire() {
     backlogSort.dir = backlogSort.dir === 'asc' ? 'desc' : 'asc';
     $('backlogDir').textContent = backlogSort.dir === 'asc' ? '↑' : '↓';
     renderBacklog();
+  });
+
+  // Sprint-Verwaltung
+  $('newSprintBtn').addEventListener('click', () => {
+    const f = $('sprintForm');
+    const show = f.style.display === 'none';
+    f.style.display = show ? '' : 'none';
+    if (show) $('sprintName').focus();
+  });
+  $('sprintCancel').addEventListener('click', () => {
+    $('sprintForm').style.display = 'none';
+    $('sprintName').value = ''; $('sprintStart').value = ''; $('sprintEnde').value = '';
+    $('sprintName').classList.remove('invalid');
+  });
+  $('sprintSave').addEventListener('click', saveNewSprint);
+  $('sprintList').addEventListener('change', e => {
+    const sel = e.target.closest('.srow-status');
+    if (sel) changeSprintStatus(sel.dataset.id, sel.value);
+  });
+  $('sprintList').addEventListener('click', e => {
+    const del = e.target.closest('.srow-del');
+    if (del) removeSprint(del.dataset.id);
   });
 
   document.querySelectorAll('.nav button[data-view]').forEach(b =>

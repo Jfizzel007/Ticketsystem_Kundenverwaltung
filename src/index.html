@@ -56,7 +56,7 @@
       <div class="head">
         <div>
           <h1>Board</h1>
-          <div class="sub">Kanban — Spalten = Status. Karten per Drag in eine andere Spalte ziehen ändert den Status.</div>
+          <div class="sub" id="boardSub">—</div>
         </div>
       </div>
       <div class="board" id="board"></div>
@@ -69,6 +69,21 @@
           <div class="sub" id="backlogSub">—</div>
         </div>
       </div>
+      <div class="sprintpanel">
+        <div class="sprintpanel-head">
+          <span class="sect" style="margin:0;border:none;padding:0">Sprints</span>
+          <button class="btn ghost" id="newSprintBtn">+ Neuer Sprint</button>
+        </div>
+        <div class="sprintform" id="sprintForm" style="display:none">
+          <input id="sprintName" placeholder="Sprint-Name">
+          <input type="date" id="sprintStart" title="Start">
+          <input type="date" id="sprintEnde" title="Ende">
+          <button class="btn" id="sprintSave">Anlegen</button>
+          <button class="btn ghost" id="sprintCancel">Abbrechen</button>
+        </div>
+        <div class="sprintlist" id="sprintList"></div>
+      </div>
+
       <div class="toolbar">
         <select class="filter" id="backlogSort" title="Sortieren nach">
           <option value="prio">Sortierung: Priorität</option>
@@ -102,6 +117,7 @@
       </div>
       <div class="field full"><label>Zuständig</label><input id="f_zustaendig" placeholder="intern"></div>
       <div class="field full"><label>Labels (Komma-getrennt)</label><input id="f_labels" placeholder="z. B. auth, frontend"></div>
+      <div class="field full"><label>Sprint</label><select id="f_sprint"></select></div>
       <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es?"></textarea></div>
 
       <div class="sect">Kommentare</div>
