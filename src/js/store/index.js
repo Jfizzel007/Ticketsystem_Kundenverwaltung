@@ -1,17 +1,23 @@
 // Store-Fassade: wählt die Implementierung anhand config.STORE und re-exportiert
 // den Store-Vertrag. app.js importiert NUR aus dieser Datei — niemals direkt
-// localStorage oder Supabase.
+// localStorage oder ein Backend.
 //
-// Vertrag (alle async):
-//   listKunden()      -> Promise<Kunde[]>
-//   getKunde(id)      -> Promise<Kunde | null>
-//   saveKunde(kunde)  -> Promise<Kunde>
-//   deleteKunde(id)   -> Promise<void>
-//   exportAll()       -> Promise<{kunden: Kunde[]}>
-//   importAll(data)   -> Promise<void>
+// Vertrag (alle async, spec.md). In Klammern: ab welchem Meilenstein verdrahtet.
+//   listProjekte()                 -> Promise<Projekt[]>        (M1.1)
+//   saveProjekt(p)                 -> Promise<Projekt>          (M1.1)
+//   listTickets(projekt_id?)       -> Promise<Ticket[]>         (M1.1)
+//   getTicket(id)                  -> Promise<Ticket | null>    (M1.1)
+//   saveTicket(t)                  -> Promise<Ticket>           (M1.1)
+//   deleteTicket(id)               -> Promise<void>             (M1.1)
+//   moveTicket(id, {status?,…})    -> Promise<Ticket>           (M1.2, schreibt status_transition)
+//   addKommentar(ticket_id, k)     -> Promise<…>                (M2.2)
+//   listSprints / saveSprint       -> …                         (M4)
+//   addWorklog(ticket_id, w)       -> …                         (M5)
+//   exportAll()                    -> Promise<{…}>              (M1.1)
+//   importAll(data)                -> Promise<void>             (M1.1)
 //
-// Phase 4: einen Branch für 'supabase' ergänzen, der aus './supabaseStore.js'
-// re-exportiert. app.js bleibt dabei unverändert.
+// Phase 2: einen Branch für 'pocketbase' ergänzen, der aus './pocketbaseStore.js'
+// re-exportiert (PocketBase: SQLite+Auth+Realtime+REST, on-prem). app.js bleibt unverändert.
 
 import { STORE } from '../config.js';
 
@@ -20,10 +26,12 @@ if (STORE !== 'local') {
 }
 
 export {
-  listKunden,
-  getKunde,
-  saveKunde,
-  deleteKunde,
+  listProjekte,
+  saveProjekt,
+  listTickets,
+  getTicket,
+  saveTicket,
+  deleteTicket,
   exportAll,
   importAll,
 } from './localStore.js';

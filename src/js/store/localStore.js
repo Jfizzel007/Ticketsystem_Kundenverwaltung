@@ -1,148 +1,200 @@
-// localStorage-Implementierung des Store-Vertrags (Phase 1).
-// Alle Methoden sind async, damit der spätere Supabase-Umstieg app.js nicht berührt.
-// Daten liegen als ein JSON-Objekt { kunden: Kunde[] } unter EINEM Key.
+// localStorage-Implementierung des Store-Vertrags (Phase 1, Single-User).
+// Alle Methoden sind async, damit der spätere PocketBase-Umstieg (Phase 2) die UI
+// nicht berührt. Der GESAMTE Datenbestand liegt als ein JSON-Objekt unter EINEM Key.
+//
+// Datenmodell (spec.md): mehrere Sammlungen nebeneinander. Beziehungen über stabile
+// uid()-IDs, NIE über Array-Index (Lesson aus der Kundenverwaltung). status_transition,
+// worklog, kommentar, sprint sind hier strukturell vorgesehen; ihre Schreib-APIs
+// (moveTicket → M1.2, addWorklog → M5, addKommentar → M2.2, saveSprint → M4) kommen
+// in den jeweiligen Meilensteinen dazu. M1.1 implementiert Projekt- & Ticket-CRUD.
 
-import { LIST_FIELDS } from '../schema.js';
+import { DEFAULTS, LIST_FIELDS } from '../schema.js';
 
-const STORE_KEY = 'werkbank_v2';
+const STORE_KEY = 'ticketsystem_v1';
 
-// Stellt sicher, dass alle Listen-Felder (gespraeche, todos) immer Arrays sind UND jeder Eintrag eine
-// stabile `id` hat (für id-basiertes Bearbeiten/Löschen statt fragiler Array-Indizes).
-// Deckt fehlendes Feld UND falschen Typ (null, string, …) ab.
-function normalize(kunde) {
-  for (const f of LIST_FIELDS) {
-    if (!Array.isArray(kunde[f])) kunde[f] = [];
-    else kunde[f] = kunde[f].map(it => (it && it.id) ? it : { ...it, id: uid() });
-  }
-  return kunde;
+// Leerer Datenbestand — eine Quelle für die Liste der Sammlungen.
+const EMPTY = () => ({
+  projekte: [],
+  tickets: [],
+  transitions: [],   // status_transition (Append-only) — ab M1.2
+  worklogs: [],       // ab M5
+  kommentare: [],     // ab M2.2
+  sprints: [],        // ab M4
+});
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
-// Einmalige Migration: bestehenden gespraeche/todos eine stabile id geben und persistieren,
-// damit die im UI gemerkte id über Reads/Reloads hinweg stabil bleibt.
-function ensureIds() {
-  const data = read();
-  let changed = false;
-  for (const k of data.kunden) {
-    for (const f of LIST_FIELDS) {
-      if (!Array.isArray(k[f])) continue;
-      k[f] = k[f].map(it => {
-        if (it && it.id) return it;
-        changed = true;
-        return { ...it, id: uid() };
-      });
+function nowIso() {
+  return new Date().toISOString();
+}
+
+// Liest den Bestand robust: defekter/fehlender Inhalt → leerer Stand; jede Sammlung
+// wird garantiert zu einem Array (alter/teilweiser Inhalt crasht nichts).
+function read() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { /* defekt → leer */ }
+  const data = EMPTY();
+  if (raw && typeof raw === 'object') {
+    for (const key of Object.keys(data)) {
+      if (Array.isArray(raw[key])) data[key] = raw[key];
     }
   }
-  if (changed) write(data);
-}
-
-function read() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (raw && Array.isArray(raw.kunden)) return raw;
-  } catch {
-    // defekter/fehlender Inhalt -> leerer Stand
-  }
-  return { kunden: [] };
+  return data;
 }
 
 function write(data) {
   localStorage.setItem(STORE_KEY, JSON.stringify(data));
 }
 
-function uid() {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// Macht einen Ticket-Datensatz vollständig: fehlende Felder bekommen Defaults,
+// Listen-Felder werden hart zu Arrays. So crasht ein Alt-Ticket ohne neue Felder nicht
+// und die UI darf sich auf das vollständige Schema verlassen.
+function normalizeTicket(t) {
+  const o = { ...t };
+  if (o.typ == null)        o.typ = DEFAULTS.typ;
+  if (o.status == null)     o.status = DEFAULTS.status;
+  if (o.prioritaet == null) o.prioritaet = DEFAULTS.prioritaet;
+  if (o.titel == null)        o.titel = '';
+  if (o.beschreibung == null) o.beschreibung = '';
+  if (o.zustaendig == null)   o.zustaendig = '';
+  if (o.projekt_id === undefined)   o.projekt_id = null;
+  if (o.sprint_id === undefined)    o.sprint_id = null;
+  if (o.kunde_id === undefined)     o.kunde_id = null;
+  if (o.started_at === undefined)   o.started_at = null;
+  if (o.completed_at === undefined) o.completed_at = null;
+  if (o.updated_at === undefined)   o.updated_at = null;
+  if (o.created_at == null)         o.created_at = nowIso();
+  if (typeof o.reihenfolge !== 'number') o.reihenfolge = 0;
+  for (const f of LIST_FIELDS) {
+    if (!Array.isArray(o[f])) o[f] = [];
+  }
+  return o;
 }
 
-function nextNr(kunden) {
-  const max = kunden.reduce((m, k) => Math.max(m, parseInt(k.nr) || 0), 0);
+// Laufende Nummer PRO Projekt (Anzeige z. B. „WEB-12").
+function nextNr(tickets, projekt_id) {
+  const max = tickets
+    .filter(t => t.projekt_id === projekt_id)
+    .reduce((m, t) => Math.max(m, parseInt(t.nr, 10) || 0), 0);
   return max + 1;
 }
 
-// Demo-Daten EINMALIG bei jungfräulichem Start anlegen (Key noch nie gesetzt).
-// Wer alle Kunden löscht, bekommt sie NICHT zurück. Leicht entfernbar: normale
-// Datensätze, per Modal löschbar oder durch Backup-Restore überschreibbar.
-function seedDemoIfFirstStart() {
-  if (localStorage.getItem(STORE_KEY) !== null) return;
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-  write({ kunden: [
-    { id: uid(), nr: '1', kunde: 'Mustermann Logistik (Demo)', verantwortlich: 'A. Berger', status: 'umsetzung', ap: 'Frau Schulz', kanal: '+49 30 23125 456', letzter: day(0), naechster: day(2), sw: 'einrichtung', importer: 'arbeit', bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog', prio: 'hoch', erp: 'SAP', land: 'DE', notizen: 'Demo-Datensatz – jederzeit löschbar. Anbindung Lagersystem priorisiert.', userstory: 'US-204 Wareneingang automatisieren',
-      gespraeche: [
-        { datum: day(-7), kanal: 'telefon', text: 'Kick-off zur Lagersystem-Anbindung. Frau Schulz bestätigt, dass der Wareneingangs-Prozess bis Ende des Monats abgebildet sein soll. Mapping-Dokument wird von ihr bis Freitag geliefert.' },
-        { datum: day(0),  kanal: 'teams',   text: 'Status-Call: Import-Konfiguration zu 70 % fertig. Offene Frage zu Chargen-Nummern — Klärung intern läuft, nächster Termin in 2 Tagen.' },
-      ],
-      todos: [
-        { text: 'Mapping-Dokument von Frau Schulz einholen', erledigt: true },
-        { text: 'Chargen-Nummern-Logik im Importer umsetzen', erledigt: false },
-      ],
-    },
-    { id: uid(), nr: '2', kunde: 'Café Sonnenschein (Demo)', verantwortlich: 'T. Klein', status: 'onboarding', ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(-5), naechster: day(-1), sw: 'nicht', importer: 'offen', bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT', notizen: 'Demo-Datensatz – jederzeit löschbar. Reservierungstool gewünscht.', userstory: '',
-      gespraeche: [
-        { datum: day(-5), kanal: 'email', text: 'Tom Klein fragt nach dem Stand des Reservierungs-Moduls. Hat Beispiel-Screenshots aus einem anderen System geschickt, die als Vorlage dienen sollen. Antwort: Anforderungsanalyse diese Woche.' },
-      ],
-      todos: [
-        { text: 'Anforderungsanalyse Reservierungstool abschließen', erledigt: false },
-        { text: 'Termin für Onboarding-Workshop vereinbaren', erledigt: false },
-      ],
-    },
-    { id: uid(), nr: '3', kunde: 'Schneider GmbH (Demo)', verantwortlich: 'A. Berger', status: 'live', ap: 'P. Schneider', kanal: '+49 89 99998 654', letzter: day(-12), naechster: '', sw: 'laeuft', importer: 'fertig', bpmn: 'fertig', lagerort: 'Cloud / EU', prio: 'niedrig', erp: 'Odoo', land: 'CH', notizen: 'Demo-Datensatz – jederzeit löschbar. Läuft stabil, Support-Vertrag aktiv.', userstory: '—',
-      gespraeche: [
-        { datum: day(-12), kanal: 'vorort', text: 'Quartalstreffen bei Schneider GmbH. System läuft stabil, keine offenen Fehler. P. Schneider wünscht im nächsten Quartal ein kurzes Reporting-Feature — wird als Wunsch notiert, kein akuter Bedarf.' },
-        { datum: day(-30), kanal: 'telefon', text: 'Kurzer Support-Call: Benutzer konnte sich nicht einloggen — Passwort-Reset erledigt. Keine systemischen Probleme.' },
-      ],
-      todos: [
-        { text: 'Reporting-Feature für Q3 bewerten und schätzen', erledigt: false },
-        { text: 'Support-Vertrag für nächstes Jahr verlängern', erledigt: true },
-      ],
-    },
-  ] });
-}
+// --- Projekte ----------------------------------------------------------------
 
-seedDemoIfFirstStart();
-ensureIds();   // Alt-Daten ohne Eintrags-id einmalig migrieren
-
-export async function listKunden() {
-  return read().kunden.map(normalize);
-}
-
-export async function getKunde(id) {
-  const k = read().kunden.find(k => k.id === id);
-  return k ? normalize(k) : null;
+export async function listProjekte() {
+  return read().projekte;
 }
 
 // Anlegen ODER aktualisieren — die id entscheidet.
-export async function saveKunde(kunde) {
+export async function saveProjekt(p) {
   const data = read();
-  if (kunde.id) {
-    const i = data.kunden.findIndex(k => k.id === kunde.id);
-    if (i === -1) throw new Error(`Kunde ${kunde.id} nicht gefunden.`);
-    data.kunden[i] = normalize(kunde);
-  } else {
-    // NR automatisch hochzählen, aber eine bereits gesetzte NR respektieren (überschreibbar).
-    const nr = (kunde.nr === '' || kunde.nr == null) ? String(nextNr(data.kunden)) : kunde.nr;
-    kunde = normalize({ ...kunde, id: uid(), nr });
-    data.kunden.push(kunde);
+  if (p.id) {
+    const i = data.projekte.findIndex(x => x.id === p.id);
+    if (i === -1) throw new Error(`Projekt ${p.id} nicht gefunden.`);
+    // created_at ist systemvergeben & unveränderlich → aus dem Bestand erhalten.
+    const merged = {
+      ...p,
+      key: p.key ?? '',
+      name: p.name ?? '',
+      beschreibung: p.beschreibung ?? '',
+      created_at: p.created_at ?? data.projekte[i].created_at,
+    };
+    data.projekte[i] = merged;
+    write(data);
+    return merged;
   }
+  const created = {
+    ...p,
+    id: uid(),
+    key: p.key ?? '',
+    name: p.name ?? '',
+    beschreibung: p.beschreibung ?? '',
+    created_at: p.created_at ?? nowIso(),
+  };
+  data.projekte.push(created);
   write(data);
-  return kunde;
+  return created;
 }
 
-export async function deleteKunde(id) {
+// --- Tickets -----------------------------------------------------------------
+
+// Optional auf ein Projekt einschränken. Immer normalisiert (vollständige Felder).
+export async function listTickets(projekt_id) {
+  const tickets = read().tickets.map(normalizeTicket);
+  return projekt_id ? tickets.filter(t => t.projekt_id === projekt_id) : tickets;
+}
+
+export async function getTicket(id) {
+  const t = read().tickets.find(t => t.id === id);
+  return t ? normalizeTicket(t) : null;
+}
+
+// Anlegen ODER aktualisieren — die id entscheidet. Beim Anlegen wird nr (pro Projekt)
+// hochgezählt, sofern nicht gesetzt. Hinweis: Statuswechsel laufen NICHT über saveTicket,
+// sondern über moveTicket (ab M1.2) — nur so entsteht die status_transition-Zeile.
+export async function saveTicket(t) {
   const data = read();
-  data.kunden = data.kunden.filter(k => k.id !== id);
+  if (t.id) {
+    const i = data.tickets.findIndex(x => x.id === t.id);
+    if (i === -1) throw new Error(`Ticket ${t.id} nicht gefunden.`);
+    // nr & created_at sind systemvergeben & unveränderlich → aus dem Bestand erhalten,
+    // damit sie auch bei einem unvollständigen Update-Objekt nicht verloren gehen.
+    const prev = data.tickets[i];
+    const merged = normalizeTicket({
+      ...t,
+      nr: t.nr ?? prev.nr,
+      created_at: t.created_at ?? prev.created_at,
+      updated_at: nowIso(),
+    });
+    data.tickets[i] = merged;
+    write(data);
+    return merged;
+  }
+  const nr = (t.nr == null || t.nr === '') ? nextNr(data.tickets, t.projekt_id ?? null) : t.nr;
+  const created = normalizeTicket({
+    ...t,
+    id: uid(),
+    nr,
+    created_at: nowIso(),
+    updated_at: nowIso(),
+  });
+  data.tickets.push(created);
+  write(data);
+  return created;
+}
+
+// Löscht das Ticket UND seine abhängigen Sätze (Transitions/Worklogs/Kommentare),
+// damit keine verwaisten Zeilen zurückbleiben.
+export async function deleteTicket(id) {
+  const data = read();
+  data.tickets     = data.tickets.filter(t => t.id !== id);
+  data.transitions = data.transitions.filter(x => x.ticket_id !== id);
+  data.worklogs    = data.worklogs.filter(x => x.ticket_id !== id);
+  data.kommentare  = data.kommentare.filter(x => x.ticket_id !== id);
   write(data);
 }
 
-// Backup: vollständiger Datenbestand. normalize stellt sicher, dass JEDER Datensatz die
-// Listen-Felder (gespraeche/todos) explizit enthält — auch nie-gespeicherte Alt-Datensätze.
+// --- Backup ------------------------------------------------------------------
+
+// Vollständiger Bestand. Tickets normalisiert, damit jeder Datensatz alle Felder
+// (inkl. Listen-Felder) explizit enthält — auch nie-gespeicherte Alt-Datensätze.
 export async function exportAll() {
-  return { kunden: read().kunden.map(normalize) };
+  const data = read();
+  return { ...data, tickets: data.tickets.map(normalizeTicket) };
 }
 
-export async function importAll(data) {
-  if (!data || !Array.isArray(data.kunden)) {
-    throw new Error('Ungültiges Backup: { kunden: [...] } erwartet.');
+export async function importAll(incoming) {
+  if (!incoming || typeof incoming !== 'object') {
+    throw new Error('Ungültiges Backup: Objekt mit { projekte, tickets, … } erwartet.');
   }
-  // Jeden Datensatz normalisieren (Listen-Felder als Arrays) UND eine fehlende id ergänzen —
-  // sonst lassen sich importierte Kunden später nicht über saveKunde/deleteKunde bearbeiten.
-  write({ kunden: data.kunden.map(k => normalize({ ...k, id: k.id || uid() })) });
+  const data = EMPTY();
+  for (const key of Object.keys(data)) {
+    if (Array.isArray(incoming[key])) data[key] = incoming[key];
+  }
+  // IDs sicherstellen, damit importierte Sätze über save/delete bearbeitbar bleiben.
+  data.projekte = data.projekte.map(p => ({ ...p, id: p.id || uid() }));
+  data.tickets  = data.tickets.map(t => normalizeTicket({ ...t, id: t.id || uid() }));
+  write(data);
 }
