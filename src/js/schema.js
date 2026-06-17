@@ -8,12 +8,14 @@
 // --- Status-Workflow ---------------------------------------------------------
 // Reihenfolge dieser Liste == Reihenfolge der Kanban-Spalten (spec.md):
 //   backlog → todo → in_arbeit → blockiert → review → erledigt
+// `wip` (optional) = WIP-Limit der Board-Spalte; nur an den aktiven Arbeitsspalten
+// gesetzt. Spalten ohne `wip` sind unbegrenzt (Backlog/To do/Erledigt).
 export const STATUS = [
   { id: 'backlog',   label: 'Backlog',   color: 'var(--grey)',   soft: 'var(--grey-soft)' },
   { id: 'todo',      label: 'To do',     color: 'var(--blue)',   soft: 'var(--blue-soft)' },
-  { id: 'in_arbeit', label: 'In Arbeit', color: 'var(--amber)',  soft: 'var(--amber-soft)' },
+  { id: 'in_arbeit', label: 'In Arbeit', color: 'var(--amber)',  soft: 'var(--amber-soft)', wip: 3 },
   { id: 'blockiert', label: 'Blockiert', color: 'var(--red)',    soft: 'var(--red-soft)' },
-  { id: 'review',    label: 'Review',    color: 'var(--violet)', soft: 'var(--violet-soft)' },
+  { id: 'review',    label: 'Review',    color: 'var(--violet)', soft: 'var(--violet-soft)', wip: 2 },
   { id: 'erledigt',  label: 'Erledigt',  color: 'var(--green)',  soft: 'var(--green-soft)' },
 ];
 

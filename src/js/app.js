@@ -130,10 +130,15 @@ function renderBoard() {
     const cards = col.length
       ? col.map(boardCardHtml).join('')
       : '<div class="bcol-empty">—</div>';
-    return `<div class="bcol" data-status="${esc(s.id)}">
+    // WIP-Limit (optional): Count als „n / Limit"; über Limit → rot markiert.
+    const hasWip = typeof s.wip === 'number';
+    const over = hasWip && col.length > s.wip;
+    const countText = hasWip ? `${col.length} / ${s.wip}` : `${col.length}`;
+    const countTitle = hasWip ? ` title="WIP-Limit: ${s.wip}"` : '';
+    return `<div class="bcol${over ? ' over' : ''}" data-status="${esc(s.id)}">
       <div class="bcol-head">
         <span class="pill" style="background:${s.soft};color:${s.color}">${esc(s.label)}</span>
-        <span class="bcol-count">${col.length}</span>
+        <span class="bcol-count${over ? ' over' : ''}"${countTitle}>${countText}</span>
       </div>
       <div class="bcol-body" data-status="${esc(s.id)}">${cards}</div>
     </div>`;
