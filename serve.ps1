@@ -28,7 +28,12 @@ $rootFull = [System.IO.Path]::GetFullPath($root)
 while ($true) {
   $client = $listener.AcceptTcpClient()
   try {
+    # Read-Timeout: Browser oeffnen oft leere "preconnect"-Sockets. Ohne Timeout wuerde
+    # dieser Single-Thread-Server dort ewig auf eine Anfrage warten und CSS/JS nie
+    # ausliefern. Nach 2 s wird ein stiller Socket verworfen und der naechste bedient.
+    $client.ReceiveTimeout = 2000
     $stream = $client.GetStream()
+    $stream.ReadTimeout = 2000
     $reader = New-Object System.IO.StreamReader($stream)
     $requestLine = $reader.ReadLine()
     if (-not $requestLine) { continue }
