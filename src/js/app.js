@@ -21,6 +21,7 @@ const fmtDate = iso => {
 let tickets = [];                 // alle Tickets (normalisiert, sortiert)
 let projMap = {};                 // projekt_id -> Projekt
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
+let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board'
 const filter = { q: '', status: '', zust: '', label: '' };
 
 function pill(label, soft, color) {
@@ -99,6 +100,58 @@ function fillFilters() {
     el.value = filter[key];
     if (el.value !== filter[key]) { filter[key] = ''; el.value = ''; }
   }
+}
+
+// --- Board (Kanban) ----------------------------------------------------------
+
+function boardCardHtml(t) {
+  const ty = find(TYP, t.typ);
+  const pr = PRIO[t.prioritaet] || PRIO.mittel;
+  const labels = (t.labels || []).map(l => `<span class="ltag">${esc(l)}</span>`).join(' ');
+  return `<div class="bcard" data-id="${esc(t.id)}">
+    <div class="bcard-top">
+      <span style="color:${ty.color}" title="${esc(ty.label)}">${esc(ty.icon)}</span>
+      <span class="cv mono">${esc(ticketKey(t, projMap))}</span>
+      <span class="pill" style="background:${pr.soft};color:${pr.color};margin-left:auto">${esc(pr.label)}</span>
+    </div>
+    <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
+    <div class="bcard-foot">
+      <span>${t.zustaendig ? esc(t.zustaendig) : '—'}</span>
+      ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function renderBoard() {
+  $('board').innerHTML = STATUS.map(s => {
+    const col = tickets
+      .filter(t => t.status === s.id)
+      .sort((a, b) => (a.reihenfolge - b.reihenfolge) || (a.nr - b.nr));
+    const cards = col.length
+      ? col.map(boardCardHtml).join('')
+      : '<div class="bcol-empty">—</div>';
+    return `<div class="bcol" data-status="${esc(s.id)}">
+      <div class="bcol-head">
+        <span class="pill" style="background:${s.soft};color:${s.color}">${esc(s.label)}</span>
+        <span class="bcol-count">${col.length}</span>
+      </div>
+      <div class="bcol-body" data-status="${esc(s.id)}">${cards}</div>
+    </div>`;
+  }).join('');
+}
+
+// Aktive Ansicht rendern.
+function renderActive() {
+  if (view === 'board') renderBoard(); else render();
+}
+
+function showView(v) {
+  view = v;
+  $('view-tickets').style.display = v === 'tickets' ? '' : 'none';
+  $('view-board').style.display = v === 'board' ? '' : 'none';
+  document.querySelectorAll('.nav button[data-view]').forEach(b =>
+    b.classList.toggle('active', b.dataset.view === v));
+  renderActive();
 }
 
 // --- Detail (Slide-over) -----------------------------------------------------
@@ -250,7 +303,7 @@ async function load() {
 async function refresh() {
   await load();
   fillFilters();
-  render();
+  renderActive();
 }
 
 function wire() {
@@ -263,6 +316,14 @@ function wire() {
     const card = e.target.closest('.card');
     if (card) openDetail(card.dataset.id);
   });
+
+  $('board').addEventListener('click', e => {
+    const card = e.target.closest('.bcard');
+    if (card) openDetail(card.dataset.id);
+  });
+
+  document.querySelectorAll('.nav button[data-view]').forEach(b =>
+    b.addEventListener('click', () => showView(b.dataset.view)));
 
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
@@ -280,7 +341,7 @@ async function init() {
   await load();
   fillFilters();
   wire();
-  render();
+  showView('tickets');
 }
 
 init();
