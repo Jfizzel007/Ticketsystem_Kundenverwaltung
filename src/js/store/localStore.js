@@ -8,9 +8,13 @@
 // (moveTicket → M1.2, addWorklog → M5, addKommentar → M2.2, saveSprint → M4) kommen
 // in den jeweiligen Meilensteinen dazu. M1.1 implementiert Projekt- & Ticket-CRUD.
 
-import { DEFAULTS, LIST_FIELDS } from '../schema.js';
+import { DEFAULTS, LIST_FIELDS, STATUS_START, STATUS_DONE } from '../schema.js';
 
 const STORE_KEY = 'ticketsystem_v1';
+
+// Urheber eines Statuswechsels. Single-User → fester Wert; in Phase 2 (PocketBase)
+// wird das der echte angemeldete Nutzer.
+const MOVER = 'lokal';
 
 // Leerer Datenbestand — eine Quelle für die Liste der Sammlungen.
 const EMPTY = () => ({
@@ -174,6 +178,61 @@ export async function deleteTicket(id) {
   data.worklogs    = data.worklogs.filter(x => x.ticket_id !== id);
   data.kommentare  = data.kommentare.filter(x => x.ticket_id !== id);
   write(data);
+}
+
+// Bewegt ein Ticket: Status, Sprint-Zuordnung und/oder Spalten-Reihenfolge.
+// EISERNE REGEL (spec.md): Bei einem Statuswechsel wird AUTOMATISCH eine
+// status_transition-Zeile (Append-only) geschrieben — sie ist nicht nachträglich
+// rekonstruierbar und Basis aller Zeit-Reports (M5). Statuswechsel laufen DESHALB
+// über moveTicket, nicht über saveTicket. Zeitstempel:
+//   - erster Wechsel nach 'in_arbeit' → started_at (einmalig, danach unverändert)
+//   - Wechsel nach 'erledigt' → completed_at; Wieder-Eröffnung → completed_at zurück auf null
+//   - jede tatsächliche Änderung → updated_at
+// Alle Zeitstempel eines Vorgangs nutzen denselben UTC-ISO-Zeitpunkt.
+export async function moveTicket(id, changes = {}) {
+  const data = read();
+  const i = data.tickets.findIndex(t => t.id === id);
+  if (i === -1) throw new Error(`Ticket ${id} nicht gefunden.`);
+
+  const ticket = normalizeTicket(data.tickets[i]);
+  const at = nowIso();
+  let changed = false;
+
+  if (changes.status !== undefined && changes.status !== ticket.status) {
+    const von = ticket.status;
+    const nach = changes.status;
+    data.transitions.push({
+      id: uid(),
+      ticket_id: id,
+      feld: 'status',
+      von,
+      nach,
+      at,
+      by: MOVER,
+    });
+    ticket.status = nach;
+    if (nach === STATUS_START && ticket.started_at == null) ticket.started_at = at;
+    if (nach === STATUS_DONE) ticket.completed_at = at;
+    else if (von === STATUS_DONE) ticket.completed_at = null; // wieder eröffnet
+    changed = true;
+  }
+
+  if (changes.sprint_id !== undefined && changes.sprint_id !== ticket.sprint_id) {
+    ticket.sprint_id = changes.sprint_id;
+    changed = true;
+  }
+
+  if (changes.reihenfolge !== undefined && changes.reihenfolge !== ticket.reihenfolge) {
+    ticket.reihenfolge = changes.reihenfolge;
+    changed = true;
+  }
+
+  if (changed) {
+    ticket.updated_at = at;
+    data.tickets[i] = ticket;
+    write(data);
+  }
+  return ticket;
 }
 
 // --- Backup ------------------------------------------------------------------

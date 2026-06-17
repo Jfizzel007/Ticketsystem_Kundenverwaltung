@@ -32,6 +32,7 @@ export {
   getTicket,
   saveTicket,
   deleteTicket,
+  moveTicket,
   exportAll,
   importAll,
 } from './localStore.js';
