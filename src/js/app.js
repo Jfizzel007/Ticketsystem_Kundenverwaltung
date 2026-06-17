@@ -103,13 +103,15 @@ function fillFilters() {
 
 // --- Detail (Slide-over) -----------------------------------------------------
 
-function fillTypPrio(t) {
+function fillSelects(t) {
   $('f_typ').innerHTML = TYP.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('');
   $('f_typ').value = t.typ;
   $('f_prio').innerHTML = Object.entries(PRIO)
     .sort((a, b) => a[1].rank - b[1].rank)
     .map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
   $('f_prio').value = t.prioritaet;
+  $('f_status').innerHTML = STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
+  $('f_status').value = t.status;
 }
 
 function renderKommentare(list) {
@@ -136,10 +138,7 @@ async function openDetail(id) {
     $('f_beschreibung').value = t.beschreibung || '';
     $('f_zustaendig').value = t.zustaendig || '';
     $('f_labels').value = (t.labels || []).join(', ');
-    fillTypPrio(t);
-
-    const s = find(STATUS, t.status);
-    $('f_status_pill').innerHTML = pill(s.label, s.soft, s.color);
+    fillSelects(t);
 
     const key = ticketKey(t, projMap);
     $('mTitle').textContent = key;
@@ -221,6 +220,25 @@ async function addComment() {
   }
 }
 
+// Statuswechsel läuft über moveTicket (Lesson „statuswechsel-nur-ueber-moveticket"):
+// nur so entsteht die status_transition. NICHT über saveTicket/saveDetail.
+async function changeStatus(newStatus) {
+  if (!currentTicket || newStatus === currentTicket.status) return;
+  const sel = $('f_status');
+  sel.disabled = true;
+  try {
+    currentTicket = await store.moveTicket(currentTicket.id, { status: newStatus });
+    await refresh();                       // Karte hinter dem Modal aktualisieren
+    toast(`Status: ${find(STATUS, currentTicket.status).label}`);
+  } catch (e) {
+    sel.value = currentTicket.status;      // bei Fehler Auswahl zurücksetzen
+    toast('Statuswechsel fehlgeschlagen.');
+    console.error(e);
+  } finally {
+    sel.disabled = false;
+  }
+}
+
 // --- Laden / Wiring ----------------------------------------------------------
 
 async function load() {
@@ -246,6 +264,7 @@ function wire() {
     if (card) openDetail(card.dataset.id);
   });
 
+  $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);
   $('mClose').addEventListener('click', closeDetail);
