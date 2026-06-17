@@ -235,6 +235,89 @@ export async function moveTicket(id, changes = {}) {
   return ticket;
 }
 
+// --- Demo-Daten --------------------------------------------------------------
+
+// EINMALIG bei jungfräulichem Start (Key noch nie gesetzt) Demo anlegen. Wer alles
+// löscht, bekommt es NICHT zurück. Alles sind normale, löschbare Datensätze.
+// Tickets werden über eine kleine Status-Kette „durchgespielt", damit konsistente
+// status_transitions + Zeitstempel entstehen (Basis für plausible Reports in M5).
+function seedDemoIfFirstStart() {
+  if (localStorage.getItem(STORE_KEY) !== null) return;
+  const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString();
+  const data = EMPTY();
+
+  const proj = {
+    id: uid(), key: 'WEB', name: 'Website Relaunch (Demo)',
+    beschreibung: 'Demo-Projekt – jederzeit löschbar.', created_at: daysAgo(30),
+  };
+  data.projekte.push(proj);
+
+  const sprint = {
+    id: uid(), projekt_id: proj.id, name: 'Sprint 1',
+    start: daysAgo(10), ende: daysAgo(-4), status: 'aktiv',
+  };
+  data.sprints.push(sprint);
+
+  let nr = 0;
+  // Legt ein Ticket an (Start: backlog) und wendet chain=[{status,day}] sequentiell
+  // an — jede Stufe erzeugt eine Transition und pflegt started_at/completed_at/updated_at
+  // wie das echte moveTicket.
+  function addTicket({ typ, titel, beschreibung = '', prioritaet = 'mittel', zustaendig = '',
+                       labels = [], sprint_id = null, chain = [], createdDay = 20 }) {
+    nr += 1;
+    const created_at = daysAgo(createdDay);
+    const ticket = normalizeTicket({
+      id: uid(), projekt_id: proj.id, nr, typ, titel, beschreibung, prioritaet,
+      zustaendig, labels, sprint_id, status: 'backlog',
+      created_at, updated_at: created_at, reihenfolge: nr,
+    });
+    let von = 'backlog';
+    for (const step of chain) {
+      const at = daysAgo(step.day);
+      data.transitions.push({
+        id: uid(), ticket_id: ticket.id, feld: 'status', von, nach: step.status, at, by: MOVER,
+      });
+      if (step.status === STATUS_START && ticket.started_at == null) ticket.started_at = at;
+      if (step.status === STATUS_DONE) ticket.completed_at = at;
+      else if (von === STATUS_DONE) ticket.completed_at = null; // Parität zu moveTicket (Wieder-Eröffnung)
+      ticket.status = step.status;
+      ticket.updated_at = at;
+      von = step.status;
+    }
+    data.tickets.push(ticket);
+    return ticket;
+  }
+
+  addTicket({ typ: 'story', titel: 'Newsletter-Anmeldung', beschreibung: 'Double-Opt-in einbauen.',
+    prioritaet: 'niedrig', labels: ['marketing'] }); // bleibt backlog
+  addTicket({ typ: 'aufgabe', titel: 'Kontaktformular umbauen', zustaendig: 'A. Berger',
+    chain: [{ status: 'todo', day: 8 }] });
+  const t3 = addTicket({ typ: 'aufgabe', titel: 'Login mit 2FA', prioritaet: 'hoch',
+    zustaendig: 'T. Klein', labels: ['auth', 'security'], sprint_id: sprint.id,
+    chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 5 }] });
+  const t4 = addTicket({ typ: 'bug', titel: 'Warenkorb verliert Artikel', prioritaet: 'hoch',
+    zustaendig: 'A. Berger', labels: ['shop'], sprint_id: sprint.id,
+    chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 6 }, { status: 'review', day: 1 }] });
+  const t5 = addTicket({ typ: 'aufgabe', titel: 'SSL-Zertifikat erneuern', zustaendig: 'T. Klein',
+    sprint_id: sprint.id,
+    chain: [{ status: 'todo', day: 14 }, { status: 'in_arbeit', day: 12 }, { status: 'erledigt', day: 11 }] });
+  addTicket({ typ: 'bug', titel: 'Mobile-Menü klemmt', prioritaet: 'hoch', zustaendig: 'A. Berger',
+    labels: ['frontend', 'mobile'],
+    chain: [{ status: 'todo', day: 7 }, { status: 'in_arbeit', day: 4 }, { status: 'blockiert', day: 2 }] });
+
+  const wl = (ticket_id, sekunden, day, kommentar) => data.worklogs.push({
+    id: uid(), ticket_id, sekunden, started_at: daysAgo(day), kommentar, by: MOVER, created_at: daysAgo(day),
+  });
+  wl(t3.id, 2 * 3600, 5, 'Auth-Flow aufgesetzt');
+  wl(t3.id, Math.round(1.5 * 3600), 4, '2FA per TOTP integriert');
+  wl(t4.id, 3 * 3600, 3, 'Reproduziert + Ursache eingegrenzt');
+  wl(t5.id, 1 * 3600, 11, 'Zertifikat installiert & geprüft');
+
+  write(data);
+}
+
+seedDemoIfFirstStart();
+
 // --- Backup ------------------------------------------------------------------
 
 // Vollständiger Bestand. Tickets normalisiert, damit jeder Datensatz alle Felder
