@@ -138,6 +138,64 @@ function renderBoard() {
       <div class="bcol-body" data-status="${esc(s.id)}">${cards}</div>
     </div>`;
   }).join('');
+  initBoardSortable();
+}
+
+// --- Drag & Drop (SortableJS, M3.2) ------------------------------------------
+
+let boardSortables = [];
+let boardBusy = false;
+
+// Nach jedem renderBoard neu binden (innerHTML ersetzt die Spalten-Elemente).
+function initBoardSortable() {
+  boardSortables.forEach(s => { try { s.destroy(); } catch { /* schon weg */ } });
+  boardSortables = [];
+  if (typeof Sortable === 'undefined') return;   // M3.1 ohne Lib-Last lädt trotzdem
+  document.querySelectorAll('#board .bcol-body').forEach(ul => {
+    boardSortables.push(new Sortable(ul, {
+      group: 'board',
+      draggable: '.bcard',
+      animation: 150,
+      delay: 100,
+      delayOnTouchOnly: true,        // Touch: erst nach kurzem Halten ziehen (Scroll bleibt möglich)
+      ghostClass: 'bcard-ghost',
+      chosenClass: 'bcard-chosen',
+      onEnd: onDrop,
+    }));
+  });
+}
+
+const colIds = ul => [...ul.querySelectorAll('.bcard')].map(c => c.dataset.id);
+
+// Persistiert die Reihenfolge einer Spalte (reihenfolge = DOM-Index). Das verschobene
+// Ticket (statusChangedId) bekommt zusätzlich den neuen Status → moveTicket schreibt die
+// Transition; alle anderen nur reihenfolge (kein Statuswechsel, keine Transition).
+async function persistBoardOrder(status, ids, statusChangedId) {
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (id === statusChangedId) await store.moveTicket(id, { status, reihenfolge: i });
+    else await store.moveTicket(id, { reihenfolge: i });
+  }
+}
+
+async function onDrop(evt) {
+  if (boardBusy) return;
+  boardBusy = true;
+  const id = evt.item.dataset.id;
+  const toUl = evt.to, fromUl = evt.from;
+  const crossed = fromUl !== toUl;
+  try {
+    await persistBoardOrder(toUl.dataset.status, colIds(toUl), crossed ? id : null);
+    if (crossed) await persistBoardOrder(fromUl.dataset.status, colIds(fromUl), null);
+    await refresh();                                   // kanonischer Stand aus dem Store
+    if (crossed) toast(`Status: ${find(STATUS, toUl.dataset.status).label}`);
+  } catch (e) {
+    toast('Verschieben fehlgeschlagen.');
+    console.error(e);
+    await refresh();                                   // Board auf echten Stand zurücksetzen
+  } finally {
+    boardBusy = false;
+  }
 }
 
 // Aktive Ansicht rendern.
