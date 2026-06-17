@@ -16,26 +16,34 @@
       <span class="dot"></span><span class="mark">Ticket<wbr>system</span>
     </div>
     <nav class="nav">
-      <!-- Nav-Einträge (Board, Backlog, Reports …) folgen ab Meilenstein 2. -->
+      <!-- Board, Backlog, Reports folgen ab Meilenstein 3. -->
       <button class="active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>Übersicht
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>Tickets
       </button>
     </nav>
     <div class="themes" id="themes"></div>
   </aside>
 
   <main class="main">
-    <section id="view-uebersicht">
+    <section id="view-tickets">
       <div class="head">
         <div>
-          <h1>Ticketsystem</h1>
-          <div class="sub">Datenmodell &amp; Store stehen (M1) — Demo-Bestand unten. Die echten Views (Liste/Board/Reports) folgen ab Meilenstein 2.</div>
+          <h1>Tickets</h1>
+          <div class="sub" id="ticketSub">Lade …</div>
         </div>
       </div>
-      <!-- Gerüst-Beweis: zeigt die in schema.js definierten Sets (von app.js gerendert). -->
-      <div id="scaffold"></div>
-      <!-- Demo-Bestand aus dem Store (read-only, Brücke bis M2). -->
-      <div id="demo" style="margin-top:22px"></div>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="search" placeholder="Suche über Nr., Titel, Beschreibung, Labels, Zuständig …">
+        </div>
+        <select class="filter" id="fStatus"><option value="">Alle Status</option></select>
+        <select class="filter" id="fZust"><option value="">Alle Zuständigen</option></select>
+        <select class="filter" id="fLabel"><option value="">Alle Labels</option></select>
+      </div>
+
+      <div class="cards" id="cards"></div>
     </section>
   </main>
 </div>

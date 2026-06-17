@@ -1,80 +1,97 @@
-// app.js — Gerüst-Boot (Meilenstein 0).
-//
-// Zweck dieses minimalen Standes: beweisen, dass das Datenmodell (schema.js) und
-// das wiederverwendbare Theme-System laden und die Sets korrekt durchreichen.
-// Die echten Views (Ticket-Liste/Detail, Kanban-Board, Backlog/Sprints, Reports)
-// folgen ab Meilenstein 2; der Store wird in Meilenstein 1 auf Tickets umgestellt.
-// Bewusst KEIN Store-Import hier — bis M1 gibt es noch keine Ticket-Daten.
+// app.js — UI. Kennt NUR die Store-Fassade (nie direkt localStorage).
+// Meilenstein 2.1: Ticket-Liste als Karten mit Suche + Status/Zuständig/Label-Filter.
+// Detail/Bearbeiten (M2.2) und Statuswechsel (M2.3) folgen.
 
 import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
+import { filterTickets, sortByKey, ticketKey } from './ticketfilter.js';
 import { initThemes } from './theme.js';
 
-// Eine Pill im Look der App (styles.css .pill), eingefärbt aus dem jeweiligen Set.
+const $ = id => document.getElementById(id);
+
+// Escaped JEDEN Freitext vor innerHTML (XSS-Schutz, Lesson „nutzereingaben-vor-innerhtml-escapen").
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let tickets = [];                 // alle Tickets (normalisiert, sortiert)
+let projMap = {};                 // projekt_id -> Projekt
+const filter = { q: '', status: '', zust: '', label: '' };
+
 function pill(label, soft, color) {
-  return `<span class="pill" style="background:${soft};color:${color}">${label}</span>`;
+  return `<span class="pill" style="background:${soft};color:${color}">${esc(label)}</span>`;
 }
 
-function row(pills) {
-  return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 18px">${pills}</div>`;
+function cardHtml(t) {
+  const st = find(STATUS, t.status);
+  const ty = find(TYP, t.typ);
+  const pr = PRIO[t.prioritaet] || PRIO.mittel;
+  const labels = (t.labels || []).length
+    ? t.labels.map(l => `<span class="ltag">${esc(l)}</span>`).join(' ')
+    : '<span class="cv" style="color:var(--ink-soft)">—</span>';
+
+  return `<div class="card" data-id="${esc(t.id)}">
+    <div class="crow1">
+      <span class="pill" style="background:${ty.soft};color:${ty.color}">${esc(ty.icon)} ${esc(ty.label)}</span>
+      <span class="cv mono">${esc(ticketKey(t, projMap))}</span>
+      <span class="pill" style="background:${st.soft};color:${st.color}">${esc(st.label)}</span>
+    </div>
+    <div class="cname">${t.titel ? esc(t.titel) : '<span style="color:var(--ink-soft)">(ohne Titel)</span>'}</div>
+    <div class="csub">${t.beschreibung ? esc(t.beschreibung) : '—'}</div>
+    <div class="cfacts">
+      <div><div class="cl">Priorität</div><div class="cv">${pill(pr.label, pr.soft, pr.color)}</div></div>
+      <div><div class="cl">Zuständig</div><div class="cv">${t.zustaendig ? esc(t.zustaendig) : '—'}</div></div>
+      <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
+    </div>
+  </div>`;
 }
 
-// Macht sichtbar, dass die Sets aus schema.js geladen wurden (Gate M0.2).
-function renderScaffold() {
-  const host = document.getElementById('scaffold');
-  if (!host) return;
-
-  const status = STATUS.map(s => pill(s.label, s.soft, s.color)).join('');
-  const typen  = TYP.map(t => pill(`${t.icon} ${t.label}`, t.soft, t.color)).join('');
-  const prios  = Object.values(PRIO)
-    .sort((a, b) => a.rank - b.rank)
-    .map(p => pill(p.label, p.soft, p.color))
-    .join('');
-
-  host.innerHTML =
-    `<div class="sect">Status-Workflow</div>${row(status)}` +
-    `<div class="sect">Ticket-Typen</div>${row(typen)}` +
-    `<div class="sect">Prioritäten</div>${row(prios)}`;
-}
-
-// Liest die (Demo-)Daten über die Store-Fassade und zeigt sie als kompakte Liste.
-// Bewusst minimal & read-only — die echte Ticket-Liste/Filter kommt in M2.1; dies
-// macht „frischer Start zeigt Demo" sichtbar und prüft die Store-Anbindung im Browser.
-async function renderDemo() {
-  const host = document.getElementById('demo');
-  if (!host) return;
-
-  const [projekte, tickets, dump] = await Promise.all([
-    store.listProjekte(), store.listTickets(), store.exportAll(),
-  ]);
+function render() {
+  const shown = sortByKey(filterTickets(tickets, projMap, filter), projMap);
+  const host = $('cards');
 
   if (!tickets.length) {
-    host.innerHTML = '<div class="sect">Bestand</div><div class="sub">Noch keine Tickets.</div>';
-    return;
+    host.innerHTML = '<div class="empty"><div class="big">Noch keine Tickets</div>Lege ein Ticket an, um zu starten.</div>';
+  } else if (!shown.length) {
+    host.innerHTML = '<div class="empty"><div class="big">Keine Treffer</div>Kein Ticket passt zu Suche &amp; Filter.</div>';
+  } else {
+    host.innerHTML = shown.map(cardHtml).join('');
   }
 
-  const proj = projekte[0];
-  const sprint = dump.sprints[0];
-  const stunden = (dump.worklogs.reduce((s, w) => s + (w.sekunden || 0), 0) / 3600).toFixed(1);
-
-  const rows = tickets.map(t => {
-    const s = find(STATUS, t.status);
-    const ty = find(TYP, t.typ);
-    return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line,transparent)">
-      <span style="color:${ty.color}" title="${ty.label}">${ty.icon}</span>
-      <span style="font-weight:600;min-width:54px">${proj.key}-${t.nr}</span>
-      <span style="flex:1">${t.titel}</span>
-      ${pill(s.label, s.soft, s.color)}
-    </div>`;
-  }).join('');
-
-  host.innerHTML =
-    `<div class="sect">Demo-Bestand — ${proj.name}</div>` +
-    `<div class="sub">${tickets.length} Tickets · Sprint „${sprint ? sprint.name : '–'}" · ` +
-    `${dump.transitions.length} Status-Übergänge · ${stunden} h gebucht</div>` +
-    `<div style="margin-top:10px">${rows}</div>`;
+  $('ticketSub').textContent = shown.length === tickets.length
+    ? `${tickets.length} ${tickets.length === 1 ? 'Ticket' : 'Tickets'}`
+    : `${shown.length} von ${tickets.length} Tickets`;
 }
 
-initThemes();
-renderScaffold();
-renderDemo();
+function fillFilters() {
+  $('fStatus').innerHTML = '<option value="">Alle Status</option>' +
+    STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
+
+  const zust = [...new Set(tickets.map(t => t.zustaendig).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+  $('fZust').innerHTML = '<option value="">Alle Zuständigen</option>' +
+    zust.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('');
+
+  const labels = [...new Set(tickets.flatMap(t => t.labels || []))]
+    .sort((a, b) => a.localeCompare(b));
+  $('fLabel').innerHTML = '<option value="">Alle Labels</option>' +
+    labels.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+}
+
+function wire() {
+  $('search').addEventListener('input',  e => { filter.q = e.target.value; render(); });
+  $('fStatus').addEventListener('change', e => { filter.status = e.target.value; render(); });
+  $('fZust').addEventListener('change',   e => { filter.zust = e.target.value; render(); });
+  $('fLabel').addEventListener('change',  e => { filter.label = e.target.value; render(); });
+}
+
+async function init() {
+  initThemes();
+  const [tk, projekte] = await Promise.all([store.listTickets(), store.listProjekte()]);
+  projMap = Object.fromEntries(projekte.map(p => [p.id, p]));
+  tickets = sortByKey(tk, projMap);
+  fillFilters();
+  wire();
+  render();
+}
+
+init();
