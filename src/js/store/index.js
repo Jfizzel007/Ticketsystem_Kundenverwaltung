@@ -10,7 +10,8 @@
 //   saveTicket(t)                  -> Promise<Ticket>           (M1.1)
 //   deleteTicket(id)               -> Promise<void>             (M1.1)
 //   moveTicket(id, {status?,…})    -> Promise<Ticket>           (M1.2, schreibt status_transition)
-//   addKommentar(ticket_id, k)     -> Promise<…>                (M2.2)
+//   listKommentare(ticket_id)      -> Promise<Kommentar[]>      (M2.2, chronologisch)
+//   addKommentar(ticket_id, k)     -> Promise<Kommentar>        (M2.2)
 //   listSprints / saveSprint       -> …                         (M4)
 //   addWorklog(ticket_id, w)       -> …                         (M5)
 //   exportAll()                    -> Promise<{…}>              (M1.1)
@@ -33,6 +34,8 @@ export {
   saveTicket,
   deleteTicket,
   moveTicket,
+  listKommentare,
+  addKommentar,
   exportAll,
   importAll,
 } from './localStore.js';

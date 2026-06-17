@@ -48,6 +48,42 @@
   </main>
 </div>
 
+<!-- Ticket-Detail (Slide-over). Stammfelder bearbeiten + Kommentare. Statuswechsel folgt M2.3. -->
+<div class="overlay" id="ov">
+  <div class="modal">
+    <div class="mhead">
+      <h2 id="mTitle">Ticket</h2>
+      <button class="iconbtn" id="mClose" aria-label="Schließen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="mbody">
+      <div class="sect">Stammdaten</div>
+      <div class="field full"><label>Titel</label><input id="f_titel" placeholder="Kurzer, prägnanter Titel"></div>
+      <div class="grid3">
+        <div class="field"><label>Typ</label><select id="f_typ"></select></div>
+        <div class="field"><label>Priorität</label><select id="f_prio"></select></div>
+        <div class="field"><label>Status</label><div id="f_status_pill" style="padding-top:4px"></div></div>
+      </div>
+      <div class="field full"><label>Zuständig</label><input id="f_zustaendig" placeholder="intern"></div>
+      <div class="field full"><label>Labels (Komma-getrennt)</label><input id="f_labels" placeholder="z. B. auth, frontend"></div>
+      <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es?"></textarea></div>
+
+      <div class="sect">Kommentare</div>
+      <div id="kommentarListe"></div>
+      <div class="field full"><label>Neuer Kommentar</label><textarea id="f_kommentar" placeholder="Notiz, Frage, Update …"></textarea></div>
+      <div style="margin-bottom:16px"><button class="btn ghost" id="addKommentarBtn">Kommentar hinzufügen</button></div>
+    </div>
+    <div class="mfoot">
+      <span class="cv mono" id="mKey" style="color:var(--ink-soft)"></span>
+      <div class="right">
+        <button class="btn ghost" id="mCancel">Schließen</button>
+        <button class="btn" id="mSave">Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script type="module" src="js/app.js"></script>

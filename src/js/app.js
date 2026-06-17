@@ -1,6 +1,6 @@
 // app.js — UI. Kennt NUR die Store-Fassade (nie direkt localStorage).
-// Meilenstein 2.1: Ticket-Liste als Karten mit Suche + Status/Zuständig/Label-Filter.
-// Detail/Bearbeiten (M2.2) und Statuswechsel (M2.3) folgen.
+// M2.1: Ticket-Liste (Karten) + Suche/Filter. M2.2: Detail-Slide-over (Stammfelder
+// bearbeiten + Kommentare). Statuswechsel = M2.3 (über moveTicket).
 
 import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
@@ -9,17 +9,34 @@ import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
 
-// Escaped JEDEN Freitext vor innerHTML (XSS-Schutz, Lesson „nutzereingaben-vor-innerhtml-escapen").
+// Escaped JEDEN Freitext vor innerHTML (Lesson „nutzereingaben-vor-innerhtml-escapen").
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const fmtDate = iso => {
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+};
+
 let tickets = [];                 // alle Tickets (normalisiert, sortiert)
 let projMap = {};                 // projekt_id -> Projekt
+let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 const filter = { q: '', status: '', zust: '', label: '' };
 
 function pill(label, soft, color) {
   return `<span class="pill" style="background:${soft};color:${color}">${esc(label)}</span>`;
 }
+
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// --- Liste -------------------------------------------------------------------
 
 function cardHtml(t) {
   const st = find(STATUS, t.status);
@@ -75,6 +92,147 @@ function fillFilters() {
     .sort((a, b) => a.localeCompare(b));
   $('fLabel').innerHTML = '<option value="">Alle Labels</option>' +
     labels.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+
+  // Aktuelle Filterauswahl wiederherstellen; verschwundene Option → Filter zurücksetzen.
+  for (const [sel, key] of [['fStatus', 'status'], ['fZust', 'zust'], ['fLabel', 'label']]) {
+    const el = $(sel);
+    el.value = filter[key];
+    if (el.value !== filter[key]) { filter[key] = ''; el.value = ''; }
+  }
+}
+
+// --- Detail (Slide-over) -----------------------------------------------------
+
+function fillTypPrio(t) {
+  $('f_typ').innerHTML = TYP.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('');
+  $('f_typ').value = t.typ;
+  $('f_prio').innerHTML = Object.entries(PRIO)
+    .sort((a, b) => a[1].rank - b[1].rank)
+    .map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
+  $('f_prio').value = t.prioritaet;
+}
+
+function renderKommentare(list) {
+  const host = $('kommentarListe');
+  if (!list.length) {
+    host.innerHTML = '<div class="sub" style="margin-bottom:12px">Noch keine Kommentare.</div>';
+    return;
+  }
+  host.innerHTML = list.map(k =>
+    `<div style="border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px">
+      <div style="font-size:11px;color:var(--ink-soft);margin-bottom:4px">${esc(k.by || '')} · ${esc(fmtDate(k.created_at))}</div>
+      <div style="white-space:pre-wrap;font-size:13.5px">${esc(k.text)}</div>
+    </div>`).join('');
+}
+
+async function openDetail(id) {
+  try {
+    const t = await store.getTicket(id);
+    if (!t) return;
+    currentTicket = t;
+
+    $('f_titel').value = t.titel || '';
+    $('f_titel').classList.remove('invalid');
+    $('f_beschreibung').value = t.beschreibung || '';
+    $('f_zustaendig').value = t.zustaendig || '';
+    $('f_labels').value = (t.labels || []).join(', ');
+    fillTypPrio(t);
+
+    const s = find(STATUS, t.status);
+    $('f_status_pill').innerHTML = pill(s.label, s.soft, s.color);
+
+    const key = ticketKey(t, projMap);
+    $('mTitle').textContent = key;
+    $('mKey').textContent = key;
+
+    renderKommentare(await store.listKommentare(id));
+    $('f_kommentar').value = '';
+    $('f_kommentar').classList.remove('invalid');
+
+    $('ov').classList.add('show');
+    $('f_titel').focus();
+  } catch (e) {
+    toast('Ticket konnte nicht geladen werden.');
+    console.error(e);
+  }
+}
+
+function closeDetail() {
+  $('ov').classList.remove('show');
+  currentTicket = null;
+}
+
+async function saveDetail() {
+  if (!currentTicket) return;
+  const titel = $('f_titel').value.trim();
+  if (!titel) {
+    $('f_titel').classList.add('invalid');
+    $('f_titel').focus();
+    toast('Titel darf nicht leer sein.');
+    return;
+  }
+  const btn = $('mSave');
+  btn.disabled = true;
+  try {
+    // Vollständiges Objekt als Basis (Lesson „save-vollstaendiges-objekt"); Status bleibt
+    // unverändert — Wechsel läuft über moveTicket (M2.3), nicht über saveTicket.
+    await store.saveTicket({
+      ...currentTicket,
+      titel,
+      beschreibung: $('f_beschreibung').value.trim(),
+      typ: $('f_typ').value,
+      prioritaet: $('f_prio').value,
+      zustaendig: $('f_zustaendig').value.trim(),
+      labels: $('f_labels').value.split(',').map(s => s.trim()).filter(Boolean),
+    });
+    closeDetail();
+    await refresh();
+    toast('Gespeichert.');
+  } catch (e) {
+    toast('Fehler beim Speichern.');
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function addComment() {
+  if (!currentTicket) return;
+  const text = $('f_kommentar').value.trim();
+  if (!text) {
+    $('f_kommentar').classList.add('invalid');
+    $('f_kommentar').focus();
+    toast('Kommentar darf nicht leer sein.');
+    return;
+  }
+  const btn = $('addKommentarBtn');
+  btn.disabled = true;
+  try {
+    await store.addKommentar(currentTicket.id, { text });
+    $('f_kommentar').value = '';
+    $('f_kommentar').classList.remove('invalid');
+    renderKommentare(await store.listKommentare(currentTicket.id));
+    toast('Kommentar hinzugefügt.');
+  } catch (e) {
+    toast('Fehler beim Speichern des Kommentars.');
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// --- Laden / Wiring ----------------------------------------------------------
+
+async function load() {
+  const [tk, projekte] = await Promise.all([store.listTickets(), store.listProjekte()]);
+  projMap = Object.fromEntries(projekte.map(p => [p.id, p]));
+  tickets = sortByKey(tk, projMap);
+}
+
+async function refresh() {
+  await load();
+  fillFilters();
+  render();
 }
 
 function wire() {
@@ -82,13 +240,25 @@ function wire() {
   $('fStatus').addEventListener('change', e => { filter.status = e.target.value; render(); });
   $('fZust').addEventListener('change',   e => { filter.zust = e.target.value; render(); });
   $('fLabel').addEventListener('change',  e => { filter.label = e.target.value; render(); });
+
+  $('cards').addEventListener('click', e => {
+    const card = e.target.closest('.card');
+    if (card) openDetail(card.dataset.id);
+  });
+
+  $('mSave').addEventListener('click', saveDetail);
+  $('addKommentarBtn').addEventListener('click', addComment);
+  $('mClose').addEventListener('click', closeDetail);
+  $('mCancel').addEventListener('click', closeDetail);
+  $('ov').addEventListener('click', e => { if (e.target === $('ov')) closeDetail(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('ov').classList.contains('show')) closeDetail();
+  });
 }
 
 async function init() {
   initThemes();
-  const [tk, projekte] = await Promise.all([store.listTickets(), store.listProjekte()]);
-  projMap = Object.fromEntries(projekte.map(p => [p.id, p]));
-  tickets = sortByKey(tk, projMap);
+  await load();
   fillFilters();
   wire();
   render();

@@ -235,6 +235,29 @@ export async function moveTicket(id, changes = {}) {
   return ticket;
 }
 
+// --- Kommentare --------------------------------------------------------------
+
+// Kommentare eines Tickets, chronologisch (älteste zuerst).
+export async function listKommentare(ticket_id) {
+  return read().kommentare
+    .filter(k => k.ticket_id === ticket_id)
+    .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+}
+
+// Hängt einen Kommentar an ein Ticket. Leerer Text wird abgewiesen.
+export async function addKommentar(ticket_id, k = {}) {
+  const data = read();
+  if (!data.tickets.some(t => t.id === ticket_id)) {
+    throw new Error(`Ticket ${ticket_id} nicht gefunden.`);
+  }
+  const text = String(k.text ?? '').trim();
+  if (!text) throw new Error('Kommentar darf nicht leer sein.');
+  const created = { id: uid(), ticket_id, text, by: MOVER, created_at: nowIso() };
+  data.kommentare.push(created);
+  write(data);
+  return created;
+}
+
 // --- Demo-Daten --------------------------------------------------------------
 
 // EINMALIG bei jungfräulichem Start (Key noch nie gesetzt) Demo anlegen. Wer alles
