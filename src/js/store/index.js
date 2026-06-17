@@ -15,7 +15,8 @@
 //   listSprints(projekt_id?)       -> Promise<Sprint[]>         (M4.2)
 //   saveSprint(s)                  -> Promise<Sprint>           (M4.2, max. 1 aktiver/Projekt)
 //   deleteSprint(id)               -> Promise<void>             (M4.2, gibt Tickets frei)
-//   addWorklog(ticket_id, w)       -> …                         (M5)
+//   listWorklogs(ticket_id)        -> Promise<Worklog[]>        (M5.1, chronologisch)
+//   addWorklog(ticket_id, w)       -> Promise<Worklog>          (M5.1)
 //   exportAll()                    -> Promise<{…}>              (M1.1)
 //   importAll(data)                -> Promise<void>             (M1.1)
 //
@@ -38,6 +39,8 @@ export {
   moveTicket,
   listKommentare,
   addKommentar,
+  listWorklogs,
+  addWorklog,
   listSprints,
   saveSprint,
   deleteSprint,

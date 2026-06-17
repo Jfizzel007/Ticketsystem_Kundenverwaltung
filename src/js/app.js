@@ -18,6 +18,18 @@ const fmtDate = iso => {
   return isNaN(d) ? '' : d.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
+// Heutiges Datum als YYYY-MM-DD in LOKALER Zeit (nicht UTC → kein Tagesversatz).
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// Sekunden → „1h 30m" / „45m" / „2h".
+const fmtDur = sek => {
+  const m = Math.round((sek || 0) / 60), h = Math.floor(m / 60), mm = m % 60;
+  return h ? (mm ? `${h}h ${mm}m` : `${h}h`) : `${mm}m`;
+};
+
 let tickets = [];                 // alle Tickets (normalisiert, sortiert)
 let projMap = {};                 // projekt_id -> Projekt
 let sprints = [];                 // alle Sprints (sortiert)
@@ -309,6 +321,19 @@ function renderKommentare(list) {
     </div>`).join('');
 }
 
+function renderWorklogs(list) {
+  const sum = list.reduce((s, w) => s + (w.sekunden || 0), 0);
+  $('worklogSum').textContent = list.length
+    ? `Gesamt gebucht: ${fmtDur(sum)} (${list.length} ${list.length === 1 ? 'Buchung' : 'Buchungen'})`
+    : 'Noch keine Zeit gebucht.';
+  $('worklogListe').innerHTML = list.map(w =>
+    `<div class="wlrow">
+      <span class="wl-dur">${esc(fmtDur(w.sekunden))}</span>
+      <span class="wl-date">${esc(fmtD(w.started_at))}</span>
+      <span class="wl-note">${w.kommentar ? esc(w.kommentar) : '—'}</span>
+    </div>`).join('');
+}
+
 async function openDetail(id) {
   try {
     const t = await store.getTicket(id);
@@ -329,6 +354,12 @@ async function openDetail(id) {
     renderKommentare(await store.listKommentare(id));
     $('f_kommentar').value = '';
     $('f_kommentar').classList.remove('invalid');
+
+    renderWorklogs(await store.listWorklogs(id));
+    $('f_wl_dauer').value = '';
+    $('f_wl_dauer').classList.remove('invalid');
+    $('f_wl_notiz').value = '';
+    $('f_wl_datum').value = todayStr();
 
     $('ov').classList.add('show');
     $('f_titel').focus();
@@ -397,6 +428,37 @@ async function addComment() {
     toast('Kommentar hinzugefügt.');
   } catch (e) {
     toast('Fehler beim Speichern des Kommentars.');
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function addWorklogEntry() {
+  if (!currentTicket) return;
+  const raw = ($('f_wl_dauer').value || '').replace(',', '.').trim();
+  const h = parseFloat(raw);
+  if (!Number.isFinite(h) || h <= 0 || Math.round(h * 3600) <= 0) {
+    $('f_wl_dauer').classList.add('invalid');
+    $('f_wl_dauer').focus();
+    toast('Dauer in Stunden (> 0) angeben.');
+    return;
+  }
+  const btn = $('addWorklogBtn');
+  btn.disabled = true;
+  try {
+    await store.addWorklog(currentTicket.id, {
+      sekunden: Math.round(h * 3600),
+      started_at: $('f_wl_datum').value || undefined,
+      kommentar: $('f_wl_notiz').value,
+    });
+    $('f_wl_dauer').value = '';
+    $('f_wl_dauer').classList.remove('invalid');
+    $('f_wl_notiz').value = '';
+    renderWorklogs(await store.listWorklogs(currentTicket.id));
+    toast('Zeit gebucht.');
+  } catch (e) {
+    toast('Buchung fehlgeschlagen.');
     console.error(e);
   } finally {
     btn.disabled = false;
@@ -557,6 +619,7 @@ function wire() {
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);
+  $('addWorklogBtn').addEventListener('click', addWorklogEntry);
   $('mClose').addEventListener('click', closeDetail);
   $('mCancel').addEventListener('click', closeDetail);
   $('ov').addEventListener('click', e => { if (e.target === $('ov')) closeDetail(); });

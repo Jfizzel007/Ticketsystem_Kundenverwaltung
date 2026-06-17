@@ -281,6 +281,13 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 .srow-range{font-size:12.5px;color:var(--ink-soft);flex:1;min-width:60px}
 .srow-count{font-size:12px;color:var(--ink-soft);white-space:nowrap}
 
+/* Worklog-Zeilen (M5.1) */
+.wlrow{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line-soft);font-size:13px}
+.wlrow:first-child{border-top:none}
+.wl-dur{font-weight:600;min-width:64px}
+.wl-date{color:var(--ink-soft);min-width:96px}
+.wl-note{flex:1;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 .empty{text-align:center;padding:60px 20px;color:var(--ink-soft)}
 .empty .big{font-family:'Fraunces',serif;font-size:22px;color:var(--ink);margin-bottom:8px}
 

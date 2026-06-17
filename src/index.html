@@ -120,6 +120,16 @@
       <div class="field full"><label>Sprint</label><select id="f_sprint"></select></div>
       <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es?"></textarea></div>
 
+      <div class="sect">Zeiterfassung</div>
+      <div class="sub" id="worklogSum" style="margin-bottom:8px">—</div>
+      <div id="worklogListe"></div>
+      <div class="grid3">
+        <div class="field"><label>Dauer (Std.)</label><input id="f_wl_dauer" inputmode="decimal" placeholder="z. B. 1.5"></div>
+        <div class="field"><label>Datum</label><input type="date" id="f_wl_datum"></div>
+        <div class="field"><label>Notiz</label><input id="f_wl_notiz" placeholder="woran gearbeitet?"></div>
+      </div>
+      <div style="margin-bottom:16px"><button class="btn ghost" id="addWorklogBtn">Zeit buchen</button></div>
+
       <div class="sect">Kommentare</div>
       <div id="kommentarListe"></div>
       <div class="field full"><label>Neuer Kommentar</label><textarea id="f_kommentar" placeholder="Notiz, Frage, Update …"></textarea></div>

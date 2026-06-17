@@ -258,6 +258,37 @@ export async function addKommentar(ticket_id, k = {}) {
   return created;
 }
 
+// --- Worklogs (Zeiterfassung) ------------------------------------------------
+
+// Worklogs eines Tickets, chronologisch (älteste zuerst).
+export async function listWorklogs(ticket_id) {
+  return read().worklogs
+    .filter(w => w.ticket_id === ticket_id)
+    .sort((a, b) => (a.started_at || a.created_at || '').localeCompare(b.started_at || b.created_at || ''));
+}
+
+// Bucht Zeit auf ein Ticket. `sekunden` muss > 0 sein.
+export async function addWorklog(ticket_id, w = {}) {
+  const data = read();
+  if (!data.tickets.some(t => t.id === ticket_id)) {
+    throw new Error(`Ticket ${ticket_id} nicht gefunden.`);
+  }
+  const sekunden = Math.round(Number(w.sekunden) || 0);
+  if (sekunden <= 0) throw new Error('Dauer muss größer als 0 sein.');
+  const created = {
+    id: uid(),
+    ticket_id,
+    sekunden,
+    started_at: w.started_at || nowIso().slice(0, 10),
+    kommentar: String(w.kommentar ?? '').trim(),
+    by: MOVER,
+    created_at: nowIso(),
+  };
+  data.worklogs.push(created);
+  write(data);
+  return created;
+}
+
 // --- Sprints -----------------------------------------------------------------
 
 const SPRINT_STATI = ['geplant', 'aktiv', 'abgeschlossen'];
