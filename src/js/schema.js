@@ -1,93 +1,80 @@
-// Single Source of Truth: Spalten, Status-Sets, Prioritäten.
-// Überführt aus docs/PROTOTYPE.html. Keys = Feldnamen im Datensatz (Kunde-Objekt),
-// gleichzeitig die Schlüssel in localStorage. Reihenfolge & Umfang der Spalten
-// entsprechen CLAUDE.md §2.
+// Single Source of Truth des Ticketsystems: Status-Workflow, Prioritäten, Typen
+// und Feld-Metadaten eines Tickets. UI UND Store lesen NUR von hier — Labels,
+// Farben, Reihenfolge und Defaults werden an keiner anderen Stelle dupliziert.
 //
-// Farben referenzieren CSS-Variablen aus styles.css (--accent, --green, ...).
+// Farben referenzieren CSS-Variablen aus styles.css (themefähig). Der UI-Akzent
+// (--accent) wird bewusst NICHT in Pills verwendet (siehe spec.md "Look & Feel").
 
-// --- Status-Sets (Pills) ---
-
+// --- Status-Workflow ---------------------------------------------------------
+// Reihenfolge dieser Liste == Reihenfolge der Kanban-Spalten (spec.md):
+//   backlog → todo → in_arbeit → blockiert → review → erledigt
 export const STATUS = [
-  { id: 'neu',        label: 'Neu',          color: 'var(--grey)',   soft: 'var(--grey-soft)' },
-  { id: 'onboarding', label: 'Onboarding',   color: 'var(--blue)',   soft: 'var(--blue-soft)' },
-  { id: 'umsetzung',  label: 'In Umsetzung', color: 'var(--amber)',   soft: 'var(--amber-soft)' },
-  { id: 'test',       label: 'Test',         color: 'var(--violet)', soft: 'var(--violet-soft)' },
-  { id: 'live',       label: 'Live',         color: 'var(--green)',  soft: 'var(--green-soft)' },
-  { id: 'onhold',     label: 'On Hold',      color: 'var(--grey)',   soft: 'var(--grey-soft)' },
+  { id: 'backlog',   label: 'Backlog',   color: 'var(--grey)',   soft: 'var(--grey-soft)' },
+  { id: 'todo',      label: 'To do',     color: 'var(--blue)',   soft: 'var(--blue-soft)' },
+  { id: 'in_arbeit', label: 'In Arbeit', color: 'var(--amber)',  soft: 'var(--amber-soft)' },
+  { id: 'blockiert', label: 'Blockiert', color: 'var(--red)',    soft: 'var(--red-soft)' },
+  { id: 'review',    label: 'Review',    color: 'var(--violet)', soft: 'var(--violet-soft)' },
+  { id: 'erledigt',  label: 'Erledigt',  color: 'var(--green)',  soft: 'var(--green-soft)' },
 ];
 
-export const SW = [
-  { id: 'nicht',       label: 'Nicht aufgesetzt', color: 'var(--grey)',  soft: 'var(--grey-soft)' },
-  { id: 'einrichtung', label: 'In Einrichtung',   color: 'var(--blue)',  soft: 'var(--blue-soft)' },
-  { id: 'laeuft',      label: 'Läuft',            color: 'var(--green)', soft: 'var(--green-soft)' },
-  { id: 'fehler',      label: 'Fehler',           color: 'var(--red)',   soft: 'var(--red-soft)' },
-];
+// Reihenfolge der Status-Keys (Board-Spalten, Sortierung). Aus STATUS abgeleitet,
+// damit es nur EINE Quelle gibt.
+export const STATUS_ORDER = STATUS.map(s => s.id);
 
-// Fortschritts-Set für Importer & BPMN.
-export const PROG = [
-  { id: 'offen',  label: 'Offen',     color: 'var(--grey)',  soft: 'var(--grey-soft)' },
-  { id: 'arbeit', label: 'In Arbeit', color: 'var(--amber)', soft: 'var(--amber-soft)' },
-  { id: 'fertig', label: 'Fertig',    color: 'var(--green)', soft: 'var(--green-soft)' },
-  { id: 'na',     label: 'n. a.',     color: 'var(--grey)',  soft: 'var(--grey-soft)' },
-];
+// Erster Status nach Verlassen des Backlogs = "Commitment" (Basis für Lead Time,
+// siehe spec.md / Reports M5). Beim ersten Wechsel nach 'in_arbeit' → started_at,
+// nach 'erledigt' → completed_at (umgesetzt in moveTicket(), M1.2).
+export const STATUS_START = 'in_arbeit';
+export const STATUS_DONE  = 'erledigt';
 
-// Kommunikationskanäle für Gesprächsnotizen.
-export const KANAL = [
-  { id: 'telefon', label: 'Telefon', icon: '📞' },
-  { id: 'teams',   label: 'Teams',   icon: '💻' },
-  { id: 'vorort',  label: 'Vor Ort', icon: '📍' },
-  { id: 'email',   label: 'E-Mail',  icon: '✉' },
-];
-
+// --- Prioritäten -------------------------------------------------------------
+// rank: kleiner = wichtiger (für Sortierung). Objekt, da per Key referenziert.
 export const PRIO = {
   hoch:    { label: 'Hoch',    color: 'var(--red)',   soft: 'var(--red-soft)',   rank: 0 },
   mittel:  { label: 'Mittel',  color: 'var(--amber)', soft: 'var(--amber-soft)', rank: 1 },
   niedrig: { label: 'Niedrig', color: 'var(--green)', soft: 'var(--green-soft)', rank: 2 },
 };
 
-// --- Default-Werte je Feld (für „Neuer Kunde") ---
-
-export const DEFAULTS = {
-  status: 'neu',
-  sw: 'nicht',
-  importer: 'offen',
-  bpmn: 'offen',
-  prio: 'mittel',
-};
-
-// --- Listen-Felder pro Kunde (keine Tabellenspalte; Default = leeres Array) ---
-// gespraeche: [{ datum:'YYYY-MM-DD', kanal:'telefon'|'teams'|'vorort'|'email', text:string }]
-// todos:      [{ text:string, erledigt:boolean }]
-export const LIST_FIELDS = ['gespraeche', 'todos'];
-
-// --- Tabellenspalten (Reihenfolge & Umfang = CLAUDE.md §2) ---
-// k: Feldschlüssel | l: Spaltenlabel
-// pill: Pill-Set | prio: true -> Prio-Pill | date: true -> Datumsfeld
-// dead: true -> überfällig markieren | trunc: true -> lange Texte kürzen
-// cls/s: CSS-Klassen (s1/s2 = sticky Spalten)
-
-export const COLS = [
-  { k: 'nr',            l: 'NR',             cls: 'nr', s: 's1' },
-  { k: 'kunde',         l: 'Kunde',          cls: 'kunde', s: 's2' },
-  { k: 'verantwortlich', l: 'Verantwortlicher' },
-  { k: 'status',        l: 'Status',         pill: STATUS },
-  { k: 'ap',            l: 'AP beim Kunden' },
-  { k: 'kanal',         l: 'Kanal' },
-  { k: 'letzter',       l: 'Letzter Kontakt', date: true },
-  { k: 'naechster',     l: 'Nächster Termin', date: true, dead: true },
-  { k: 'sw',            l: 'Status Software-Instanz', pill: SW },
-  { k: 'importer',      l: 'Importer',       pill: PROG },
-  { k: 'bpmn',          l: 'BPMN erstellt',  pill: PROG },
-  { k: 'lagerort',      l: 'Lagerort Daten', trunc: true },
-  { k: 'prio',          l: 'Priorität',      prio: true },
-  { k: 'erp',           l: 'ERP' },
-  { k: 'land',          l: 'Land' },
-  { k: 'notizen',       l: 'Notizen',        trunc: true },
-  { k: 'userstory',     l: 'Userstory/Task', trunc: true },
+// --- Ticket-Typen ------------------------------------------------------------
+export const TYP = [
+  { id: 'aufgabe', label: 'Aufgabe', icon: '◆', color: 'var(--blue)',   soft: 'var(--blue-soft)' },
+  { id: 'bug',     label: 'Bug',     icon: '●', color: 'var(--red)',    soft: 'var(--red-soft)' },
+  { id: 'story',   label: 'Story',   icon: '▲', color: 'var(--violet)', soft: 'var(--violet-soft)' },
 ];
 
-// Alle Feldschlüssel eines Kunde-Datensatzes (für Modal & Speichern).
-export const FIELDS = COLS.map(c => c.k);
+// --- Defaults für ein neues Ticket ------------------------------------------
+export const DEFAULTS = {
+  typ: 'aufgabe',
+  status: 'backlog',
+  prioritaet: 'mittel',
+};
 
-// Hilfsfunktion: Eintrag in einem Set anhand id finden (Fallback: erstes Element).
+// --- Listen-Felder eines Tickets (immer Array, Default []) -------------------
+// Nur Felder, die direkt am Ticket hängen. Kommentare, Worklogs und
+// status_transitions leben in EIGENEN Sammlungen (spec.md Datenmodell), nicht
+// als Ticket-Listenfeld.
+export const LIST_FIELDS = ['labels'];
+
+// --- Feld-Metadaten eines Tickets -------------------------------------------
+// Single Source of Truth für Formular/Anzeige (genutzt ab M2).
+//   k: Feldschlüssel | l: Label
+//   pill: Status-Set | prio: true → Prio-Pill | typ: Typ-Set | list: Listen-Feld
+//   ref: verweist auf eine andere Entität (per id)
+export const FIELDS = [
+  { k: 'nr',           l: 'Nr.' },
+  { k: 'typ',          l: 'Typ',         typ: TYP },
+  { k: 'titel',        l: 'Titel' },
+  { k: 'beschreibung', l: 'Beschreibung' },
+  { k: 'status',       l: 'Status',      pill: STATUS },
+  { k: 'prioritaet',   l: 'Priorität',   prio: true },
+  { k: 'zustaendig',   l: 'Zuständig' },
+  { k: 'labels',       l: 'Labels',      list: true },
+  { k: 'sprint_id',    l: 'Sprint',      ref: 'sprint' },
+  { k: 'kunde_id',     l: 'Kunde',       ref: 'kunde' },
+];
+
+// Reine Schlüssel-Liste (z. B. zum Einsammeln der Formularwerte).
+export const FIELD_KEYS = FIELDS.map(f => f.k);
+
+// Hilfsfunktion: Eintrag in einem Set per id finden (Fallback: erstes Element).
 export const find = (arr, id) => arr.find(x => x.id === id) || arr[0];
