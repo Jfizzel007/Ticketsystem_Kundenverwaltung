@@ -58,6 +58,8 @@ let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'back
 const filter = { q: '', status: '', zust: '', label: '' };
 const backlogSort = { key: 'prio', dir: 'asc' };
 let projektFilter = '';           // Board/Backlog auf ein Projekt eingrenzen ('' = alle)
+let boardTeamFilter = '';         // Board zusätzlich auf eine Gruppe eingrenzen ('' = alle)
+let boardGroup = 'status';        // Board-Spalten gruppieren: 'status' | 'bereich'
 
 // Projekt-Optionen für die Selects (Board/Backlog/Sprint-Form). withAll: „Alle Projekte" voran.
 function projektOptionsHtml(selectedId, withAll) {
@@ -167,24 +169,42 @@ function boardCardHtml(t) {
 }
 
 function renderBoard() {
-  // Board zeigt den aktiven Sprint (Entscheidung M4.2) — jetzt projektbezogen (A.5):
-  //   Projekt gewählt → aktiver Sprint DIESES Projekts (sonst alle Tickets des Projekts).
-  //   „Alle Projekte" → erster aktiver Sprint global (sonst alle Tickets) = bisheriges Verhalten.
+  // Filter-Selects (Projekt + Gruppe + Spalten-Gruppierung) füllen.
   $('boardProj').innerHTML = projektOptionsHtml(projektFilter, true);
-  let act, boardTickets, prefix = '';
-  if (projektFilter) {
+  $('boardProj').value = projektFilter;
+  $('boardTeam').innerHTML = '<option value="">Alle Gruppen</option>' +
+    teams.map(tm => `<option value="${esc(tm.id)}">${esc(tm.name) || '(ohne Name)'}</option>`).join('');
+  $('boardTeam').value = boardTeamFilter;
+  $('boardGroup').value = boardGroup;
+
+  // Basis: Tickets nach Projekt + Gruppe.
+  let base = tickets;
+  if (projektFilter) base = base.filter(t => t.projekt_id === projektFilter);
+  if (boardTeamFilter) base = base.filter(t => t.team_id === boardTeamFilter);
+
+  // Modus „Bereich": Spalten = Bereiche der gewählten Gruppe (Feintriage-Board).
+  if (boardGroup === 'bereich') { renderBoardBereich(base); return; }
+
+  // Modus „Status" (Standard). Gruppe gewählt → ganze Gruppe (kein Sprint-Filter);
+  // sonst projektbezogene Aktiv-Sprint-Logik (A.5).
+  let act = null, boardTickets, prefix = '';
+  if (boardTeamFilter) {
+    boardTickets = base;
+    prefix = `${teamName(boardTeamFilter)} · `;
+  } else if (projektFilter) {
     const p = projMap[projektFilter];
     act = sprints.find(s => s.projekt_id === projektFilter && s.status === 'aktiv') || null;
-    boardTickets = act ? tickets.filter(t => t.sprint_id === act.id) : tickets.filter(t => t.projekt_id === projektFilter);
+    boardTickets = act ? base.filter(t => t.sprint_id === act.id) : base;
     prefix = `${p ? (p.key || p.name || '?') : '?'} · `;
   } else {
     act = activeSprint();
-    boardTickets = act ? tickets.filter(t => t.sprint_id === act.id) : tickets;
+    boardTickets = act ? base.filter(t => t.sprint_id === act.id) : base;
   }
   const range = act && (act.start || act.ende) ? ` (${fmtD(act.start)} – ${fmtD(act.ende)})` : '';
-  $('boardSub').textContent = prefix + (act
-    ? `Aktiver Sprint: ${act.name || '(ohne Name)'}${range}`
-    : (projektFilter ? 'Kein aktiver Sprint — alle Tickets des Projekts' : 'Kein aktiver Sprint — alle Tickets'));
+  $('boardSub').textContent = prefix + (boardTeamFilter
+    ? 'Alle Tickets der Gruppe'
+    : (act ? `Aktiver Sprint: ${act.name || '(ohne Name)'}${range}`
+           : (projektFilter ? 'Kein aktiver Sprint — alle Tickets des Projekts' : 'Kein aktiver Sprint — alle Tickets')));
 
   $('board').innerHTML = STATUS.map(s => {
     const col = boardTickets
@@ -206,19 +226,48 @@ function renderBoard() {
       <div class="bcol-body" data-status="${esc(s.id)}">${cards}</div>
     </div>`;
   }).join('');
-  initBoardSortable();
+  bindBoardSortable(onDrop, true);
 }
 
-// --- Drag & Drop (SortableJS, M3.2) ------------------------------------------
+// Bereich-Modus: Spalten = Bereiche der gewählten Gruppe; Drag setzt die Kategorie.
+// Editierbar nur für Mitglieder der Gruppe (Feintriage) — sonst Lesemodus.
+function renderBoardBereich(base) {
+  if (!boardTeamFilter) {
+    $('boardSub').textContent = 'Für „Spalten: Bereich" bitte oben eine Gruppe wählen.';
+    $('board').innerHTML = '<div class="empty"><div class="big">Keine Gruppe gewählt</div>Wähle eine Gruppe — ihre Bereiche werden zu Spalten.</div>';
+    bindBoardSortable(onDropBereich, false);
+    return;
+  }
+  const team = teamMap[boardTeamFilter];
+  const member = isMemberOfTeam(boardTeamFilter);
+  const cols = [...(team ? team.bereiche : []), ''];   // '' = (offen)
+  $('boardSub').textContent = `${teamName(boardTeamFilter)} · Spalten = Bereiche${member ? '' : ' (nur lesen — kein Mitglied)'}`;
+  $('board').innerHTML = cols.map(b => {
+    const col = base.filter(t => (t.kategorie || '') === b).sort((a, b2) => (a.nr - b2.nr));
+    const cards = col.length ? col.map(boardCardHtml).join('') : '<div class="bcol-empty">—</div>';
+    const label = b || '(offen)';
+    return `<div class="bcol" data-bereich="${esc(b)}">
+      <div class="bcol-head">
+        <span class="pill" style="background:var(--grey-soft);color:var(--grey)">${esc(label)}</span>
+        <span class="bcol-count">${col.length}</span>
+      </div>
+      <div class="bcol-body" data-bereich="${esc(b)}">${cards}</div>
+    </div>`;
+  }).join('');
+  bindBoardSortable(onDropBereich, member);
+}
+
+// --- Drag & Drop (SortableJS, M3.2; Bereich-Modus C.3) -----------------------
 
 let boardSortables = [];
 let boardBusy = false;
 
 // Nach jedem renderBoard neu binden (innerHTML ersetzt die Spalten-Elemente).
-function initBoardSortable() {
+// onEnd = Handler je Modus; enabled=false → kein Drag (Lesemodus).
+function bindBoardSortable(onEnd, enabled) {
   boardSortables.forEach(s => { try { s.destroy(); } catch { /* schon weg */ } });
   boardSortables = [];
-  if (typeof Sortable === 'undefined') return;   // M3.1 ohne Lib-Last lädt trotzdem
+  if (!enabled || typeof Sortable === 'undefined') return;
   document.querySelectorAll('#board .bcol-body').forEach(ul => {
     boardSortables.push(new Sortable(ul, {
       group: 'board',
@@ -228,9 +277,29 @@ function initBoardSortable() {
       delayOnTouchOnly: true,        // Touch: erst nach kurzem Halten ziehen (Scroll bleibt möglich)
       ghostClass: 'bcard-ghost',
       chosenClass: 'bcard-chosen',
-      onEnd: onDrop,
+      onEnd,
     }));
   });
+}
+
+// Bereich-Modus: Karte in eine Bereich-Spalte ziehen → kategorie setzen (kein Status/Reihenfolge).
+async function onDropBereich(evt) {
+  if (boardBusy) return;
+  boardBusy = true;
+  const id = evt.item.dataset.id;
+  const bereich = evt.to.dataset.bereich || '';
+  try {
+    const t = await store.getTicket(id);
+    if (t && (t.kategorie || '') !== bereich) await store.saveTicket({ ...t, kategorie: bereich });
+    await refresh();
+    toast(`Bereich: ${bereich || '(offen)'}`);
+  } catch (e) {
+    toast('Verschieben fehlgeschlagen.');
+    console.error(e);
+    await refresh();
+  } finally {
+    boardBusy = false;
+  }
 }
 
 const colIds = ul => [...ul.querySelectorAll('.bcard')].map(c => c.dataset.id);
@@ -1089,6 +1158,8 @@ function wire() {
     if (row) openDetail(row.dataset.id);
   });
   $('boardProj').addEventListener('change', e => { projektFilter = e.target.value; renderBoard(); });
+  $('boardTeam').addEventListener('change', e => { boardTeamFilter = e.target.value; renderBoard(); });
+  $('boardGroup').addEventListener('change', e => { boardGroup = e.target.value; renderBoard(); });
   $('backlogProj').addEventListener('change', e => { projektFilter = e.target.value; renderBacklog(); });
   $('backlogSort').addEventListener('change', e => { backlogSort.key = e.target.value; renderBacklog(); });
   $('backlogDir').addEventListener('click', () => {
