@@ -393,17 +393,26 @@ function seedDemoIfFirstStart() {
   };
   data.sprints.push(sprint);
 
+  // Teams (Gruppen mit Bereichen) — VOR den Tickets, damit diese sie referenzieren können.
+  const teamCS = { id: uid(), name: 'Customer Success', bereiche: ['Onboarding', 'Vertrag', 'Sonstiges'], created_at: daysAgo(30) };
+  const teamTech = { id: uid(), name: 'Technik', bereiche: ['Datenbank', 'Netzwerk', 'VPS'], created_at: daysAgo(30) };
+  data.teams = [teamCS, teamTech];
+  // Kunden-IDs vorab (Objekte werden unten gefüllt) → Demo-Tickets können verknüpfen.
+  const kMustermann = uid(), kCafe = uid();
+
   let nr = 0;
   // Legt ein Ticket an (Start: backlog) und wendet chain=[{status,day}] sequentiell
   // an — jede Stufe erzeugt eine Transition und pflegt started_at/completed_at/updated_at
   // wie das echte moveTicket.
   function addTicket({ typ, titel, beschreibung = '', prioritaet = 'mittel', zustaendig = '',
-                       labels = [], sprint_id = null, chain = [], createdDay = 20 }) {
+                       labels = [], sprint_id = null, chain = [], createdDay = 20,
+                       team_id = null, kategorie = '', kunde_id = null }) {
     nr += 1;
     const created_at = daysAgo(createdDay);
     const ticket = normalizeTicket({
       id: uid(), projekt_id: proj.id, nr, typ, titel, beschreibung, prioritaet,
       zustaendig, labels, sprint_id, status: 'backlog',
+      team_id, kategorie, kunde_id,
       created_at, updated_at: created_at, reihenfolge: nr,
     });
     let von = 'backlog';
@@ -423,21 +432,27 @@ function seedDemoIfFirstStart() {
     return ticket;
   }
 
+  // Demo-Tickets — teils an Teams geroutet + mit Bereich/Kunde, damit Routing, Bereich-Board
+  // und Verknüpfungen sofort sichtbar sind. „Login mit 2FA" geht bewusst OHNE Bereich an Technik
+  // (= offen, Triage durch das Team nötig). „Newsletter" bleibt ungeroutet (Backlog).
   addTicket({ typ: 'story', titel: 'Newsletter-Anmeldung', beschreibung: 'Double-Opt-in einbauen.',
-    prioritaet: 'niedrig', labels: ['marketing'] }); // bleibt backlog
+    prioritaet: 'niedrig', labels: ['marketing'] }); // bleibt backlog, ungeroutet
   addTicket({ typ: 'aufgabe', titel: 'Kontaktformular umbauen', zustaendig: 'A. Berger',
+    team_id: teamCS.id, kategorie: 'Sonstiges',
     chain: [{ status: 'todo', day: 8 }] });
   const t3 = addTicket({ typ: 'aufgabe', titel: 'Login mit 2FA', prioritaet: 'hoch',
     zustaendig: 'T. Klein', labels: ['auth', 'security'], sprint_id: sprint.id,
+    team_id: teamTech.id, kategorie: '',   // an Technik geroutet, Bereich noch offen
     chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 5 }] });
   const t4 = addTicket({ typ: 'bug', titel: 'Warenkorb verliert Artikel', prioritaet: 'hoch',
     zustaendig: 'A. Berger', labels: ['shop'], sprint_id: sprint.id,
+    team_id: teamTech.id, kategorie: 'Datenbank', kunde_id: kMustermann,
     chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 6 }, { status: 'review', day: 1 }] });
   const t5 = addTicket({ typ: 'aufgabe', titel: 'SSL-Zertifikat erneuern', zustaendig: 'T. Klein',
-    sprint_id: sprint.id,
+    sprint_id: sprint.id, team_id: teamTech.id, kategorie: 'VPS', kunde_id: kCafe,
     chain: [{ status: 'todo', day: 14 }, { status: 'in_arbeit', day: 12 }, { status: 'erledigt', day: 11 }] });
   addTicket({ typ: 'bug', titel: 'Mobile-Menü klemmt', prioritaet: 'hoch', zustaendig: 'A. Berger',
-    labels: ['frontend', 'mobile'],
+    labels: ['frontend', 'mobile'], team_id: teamTech.id, kategorie: 'Netzwerk',
     chain: [{ status: 'todo', day: 7 }, { status: 'in_arbeit', day: 4 }, { status: 'blockiert', day: 2 }] });
 
   const wl = (ticket_id, sekunden, day, kommentar) => data.worklogs.push({
@@ -451,7 +466,7 @@ function seedDemoIfFirstStart() {
   // Demo-Kunden (integriertes Kunden-Modul). Klar als „(Demo)" markiert, löschbar.
   const day = n => daysAgo(n).slice(0, 10);
   data.kunden = [
-    { id: uid(), nr: '1', kunde: 'Mustermann Logistik (Demo)', verantwortlich: 'A. Berger',
+    { id: kMustermann, nr: '1', kunde: 'Mustermann Logistik (Demo)', verantwortlich: 'A. Berger',
       status: 'umsetzung', ap: 'Frau Schulz', kanal: '+49 30 23125 456', letzter: day(7), naechster: day(-2),
       sw: 'einrichtung', importer: 'arbeit', bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog',
       prio: 'hoch', erp: 'SAP', land: 'DE', notizen: 'Demo – jederzeit löschbar.', userstory: 'US-204 Wareneingang',
@@ -464,7 +479,7 @@ function seedDemoIfFirstStart() {
         { id: uid(), text: 'Chargen-Nummern-Logik umsetzen', erledigt: false },
       ],
     },
-    { id: uid(), nr: '2', kunde: 'Café Sonnenschein (Demo)', verantwortlich: 'T. Klein',
+    { id: kCafe, nr: '2', kunde: 'Café Sonnenschein (Demo)', verantwortlich: 'T. Klein',
       status: 'onboarding', ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(5), naechster: day(-1),
       sw: 'nicht', importer: 'offen', bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT',
       notizen: 'Demo – Reservierungstool gewünscht.', userstory: '',
@@ -477,16 +492,12 @@ function seedDemoIfFirstStart() {
     },
   ];
 
-  // Demo-Teams (Gruppen mit Bereichen) — Grundlage für Routing + Feintriage.
-  const teamCS = { id: uid(), name: 'Customer Success', bereiche: ['Onboarding', 'Vertrag', 'Sonstiges'], created_at: daysAgo(30) };
-  const teamTech = { id: uid(), name: 'Technik', bereiche: ['Datenbank', 'Netzwerk', 'VPS'], created_at: daysAgo(30) };
-  data.teams = [teamCS, teamTech];
-
-  // Demo-Personen (Team) — passend zu den Zuständigen der Demo-Tickets.
-  // A. Berger ist in CS UND Technik, T. Klein nur Technik → beide Rollen testbar.
+  // Demo-Personen: A. Berger (CS + Technik), T. Klein (Technik), C. Sommer (NUR Customer Success →
+  // demonstriert die reduzierte Maske, wenn ein Nicht-Technik-Mitglied an Technik routet).
   data.personen = [
     { id: uid(), name: 'A. Berger', email: '', aktiv: true, teams: [teamCS.id, teamTech.id], created_at: daysAgo(30) },
     { id: uid(), name: 'T. Klein', email: '', aktiv: true, teams: [teamTech.id], created_at: daysAgo(30) },
+    { id: uid(), name: 'C. Sommer', email: '', aktiv: true, teams: [teamCS.id], created_at: daysAgo(30) },
   ];
 
   write(data);
