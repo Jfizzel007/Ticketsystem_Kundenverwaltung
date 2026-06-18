@@ -120,6 +120,7 @@
     <section id="view-kunden" style="display:none">
       <div class="head">
         <div><h1>Kunden</h1><div class="sub">Alle Kunden &amp; Rollout-Status auf einen Blick.</div></div>
+        <button class="btn" id="kAddBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Neuer Kunde</button>
       </div>
       <div class="stats" id="kstats"></div>
       <div class="toolbar">
@@ -190,6 +191,56 @@
         <button class="btn ghost" id="mCancel">Schließen</button>
         <button class="btn" id="mSave">Speichern</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Kunden-Modal (M6.2b). DOM-IDs kf_*/kov wg. Kollision mit dem Ticket-Detail (#ov/f_*). -->
+<div class="overlay" id="kov">
+  <div class="modal">
+    <div class="mhead"><h2 id="kmTitle">Neuer Kunde</h2>
+      <button class="iconbtn" data-kclose><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="mbody">
+      <input type="hidden" id="kf_id">
+      <div class="sect">Stammdaten</div>
+      <div class="grid3">
+        <div class="field"><label>NR</label><input id="kf_nr" inputmode="numeric"></div>
+        <div class="field" style="grid-column:span 2"><label>Kunde</label><input id="kf_kunde" placeholder="Firma / Mandant"></div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label>Verantwortlicher</label><input id="kf_verantwortlich" placeholder="intern"></div>
+        <div class="field"><label>Land</label><input id="kf_land" placeholder="DE"></div>
+        <div class="field"><label>Priorität</label><select id="kf_prio"><option value="hoch">Hoch</option><option value="mittel" selected>Mittel</option><option value="niedrig">Niedrig</option></select></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>AP beim Kunden</label><input id="kf_ap" placeholder="Ansprechpartner"></div>
+        <div class="field"><label>Kanal (Tel., Mail …)</label><input id="kf_kanal" placeholder="+49 … / mail@…"></div>
+      </div>
+
+      <div class="sect">Status &amp; Termine</div>
+      <div class="grid2">
+        <div class="field"><label>Status (Projekt)</label><select id="kf_status"></select></div>
+        <div class="field"><label>Status Software-Instanz</label><select id="kf_sw"></select></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Letzter Kontakt</label><input type="date" id="kf_letzter"></div>
+        <div class="field"><label>Nächster Termin</label><input type="date" id="kf_naechster"></div>
+      </div>
+
+      <div class="sect">Umsetzung</div>
+      <div class="grid3">
+        <div class="field"><label>Importer</label><select id="kf_importer"></select></div>
+        <div class="field"><label>BPMN erstellt</label><select id="kf_bpmn"></select></div>
+        <div class="field"><label>ERP</label><div class="combo" id="kerpCombo"><input id="kf_erp" placeholder="z. B. SAP, Navision" autocomplete="off"><ul class="combo-list" id="kerpList" hidden></ul></div></div>
+      </div>
+      <div class="field full"><label>Lagerort Daten</label><input id="kf_lagerort" placeholder="Pfad / System, wo die Daten liegen"></div>
+      <div class="field full"><label>Userstory / Task</label><textarea id="kf_userstory" placeholder="Aktuelle Story bzw. Aufgabe …"></textarea></div>
+      <div class="field full"><label>Notizen</label><textarea id="kf_notizen" placeholder="Offene Punkte …"></textarea></div>
+    </div>
+    <div class="mfoot">
+      <button class="linktext" id="kf_delete" style="visibility:hidden">Löschen</button>
+      <div class="right"><button class="btn ghost" data-kclose>Abbrechen</button><button class="btn" id="kf_save">Speichern</button></div>
     </div>
   </div>
 </div>

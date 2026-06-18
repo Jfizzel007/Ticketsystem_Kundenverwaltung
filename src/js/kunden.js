@@ -5,7 +5,7 @@
 // M6.2a: Übersicht (Karten/KPIs/Filter/Sort/Kundenmodus). Detail/Modal folgen in 6.2b.
 
 import * as store from './store/index.js';
-import { STATUS, SW, PRIO, FIELDS, find } from './kundeschema.js';
+import { STATUS, SW, PROG, PRIO, DEFAULTS, FIELDS, find } from './kundeschema.js';
 
 const $ = id => document.getElementById(id);
 
@@ -137,9 +137,9 @@ function renderCards() {
 
   el.querySelectorAll('.card').forEach(c => c.onclick = () => {
     const id = c.dataset.id;
-    if (!privacy) { openKunde(id); return; }
+    if (!privacy) { openModal(id); return; }
     if (revealedId === id) {
-      openKunde(id);
+      openModal(id);
     } else if (revealedId) {
       toast('Erst die aufgedeckte Karte mit ✕ verbergen');
     } else {
@@ -155,9 +155,98 @@ function renderCards() {
   });
 }
 
-// Kunden-Detail folgt in M6.2b — vorerst Hinweis.
-function openKunde(/* id */) {
-  toast('Kunden-Detail folgt (M6.2b).');
+// --- Kunden-Modal (anlegen/bearbeiten/löschen) -------------------------------
+// Detail-Seite folgt in 6.2b-2; bis dahin öffnet Karten-Klick das Modal (Bearbeiten).
+const F = id => $('kf_' + id);
+
+function fillSelect(el, arr, sel) {
+  el.innerHTML = arr.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('');
+  if (sel) el.value = sel;
+}
+
+function nextNr() {
+  return kunden.reduce((m, k) => Math.max(m, parseInt(k.nr) || 0), 0) + 1;
+}
+
+function markInvalid(field) {
+  const el = F(field);
+  el.classList.add('invalid');
+  el.addEventListener('input', () => el.classList.remove('invalid'), { once: true });
+}
+
+function openModal(id) {
+  const k = id ? kunden.find(x => x.id === id) : null;
+  $('kmTitle').textContent = k ? 'Kunde bearbeiten' : 'Neuer Kunde';
+  F('id').value = k ? k.id : '';
+  FIELDS.forEach(f => {
+    const def = DEFAULTS[f] ?? '';
+    F(f).value = k ? (k[f] ?? def) : (f === 'nr' ? nextNr() : def);
+    F(f).classList.remove('invalid');
+  });
+  F('delete').style.visibility = k ? 'visible' : 'hidden';
+  $('kov').classList.add('show');
+  setTimeout(() => F('kunde').focus(), 50);
+}
+
+function closeModal() { $('kov').classList.remove('show'); }
+
+async function saveModal() {
+  const id = F('id').value;
+  // Basis = bestehender Kunde (inkl. gespraeche/todos!) → Listen-Felder gehen nicht verloren.
+  const o = id ? { ...(kunden.find(x => x.id === id) || { id }) } : {};
+  FIELDS.forEach(f => { o[f] = F(f).value.trim ? F(f).value.trim() : F(f).value; });
+  if (!o.kunde) { markInvalid('kunde'); F('kunde').focus(); toast('Bitte einen Kundennamen angeben'); return; }
+  if (o.letzter && o.naechster && o.naechster < o.letzter) {
+    markInvalid('letzter'); markInvalid('naechster');
+    toast('„Nächster Termin" darf nicht vor „Letzter Kontakt" liegen'); return;
+  }
+  const btn = $('kf_save'); btn.disabled = true;
+  try {
+    await store.saveKunde(o);
+    closeModal();
+    await renderKunden();
+    toast(id ? 'Gespeichert' : 'Kunde angelegt');
+  } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
+  finally { btn.disabled = false; }
+}
+
+// Löschen — zweistufig (Doppelsicherung): Warnung bestätigen + Kundennamen exakt eintippen.
+async function deleteModal() {
+  const id = F('id').value;
+  const k = kunden.find(x => x.id === id);
+  const name = (k && k.kunde) ? k.kunde : '';
+  if (!confirm(`„${name || 'Dieser Kunde'}" endgültig löschen?\n\nStammdaten, Gespräche und To-dos gehen UNWIDERRUFLICH verloren. Tickets dieses Kunden bleiben erhalten (Verknüpfung wird gelöst).`)) return;
+  const typed = prompt(`Sicherheitsabfrage: zum Löschen den Kundennamen exakt eingeben:\n\n${name}`);
+  if (typed === null) return;
+  if (typed.trim() !== (name || '').trim()) { toast('Name stimmt nicht — Löschen abgebrochen'); return; }
+  await store.deleteKunde(id);
+  closeModal();
+  await renderKunden();
+  toast('Gelöscht');
+}
+
+// ERP-Combobox (eigenes Popup statt nicht-stylebarem <datalist>).
+const ERP_OPTIONS = ['SAP S/4HANA', 'SAP Business One', 'SAP ERP / ECC', 'Microsoft Dynamics 365 Business Central', 'Microsoft Dynamics NAV (Navision)', 'Odoo', 'Sage 100', 'Sage 50', 'Lexware', 'DATEV', 'abas ERP', 'proALPHA', 'Infor LN', 'Oracle NetSuite', 'weclapp', 'Xentral', 'JTL-Wawi', 'Comarch ERP', 'myfactory'];
+function initErpCombo() {
+  const input = F('erp'), list = $('kerpList');
+  if (!input || !list) return;
+  const renderList = () => {
+    const q = input.value.trim().toLowerCase();
+    const matches = ERP_OPTIONS.filter(o => o.toLowerCase().includes(q));
+    if (!matches.length) { list.hidden = true; list.innerHTML = ''; return; }
+    list.innerHTML = matches.map(o => `<li>${esc(o)}</li>`).join('');
+    list.hidden = false;
+  };
+  input.addEventListener('focus', renderList);
+  input.addEventListener('input', renderList);
+  input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 120));
+  list.addEventListener('mousedown', e => {
+    const li = e.target.closest('li');
+    if (!li) return;
+    e.preventDefault();
+    input.value = li.textContent;
+    list.hidden = true;
+  });
 }
 
 function togglePrivacy() {
@@ -200,4 +289,17 @@ export async function initKunden() {
       togglePrivacy();
     }
   });
+
+  // Modal: Selects befüllen, ERP-Combobox, Buttons + Schließen verdrahten.
+  fillSelect(F('status'), STATUS, DEFAULTS.status);
+  fillSelect(F('sw'), SW, DEFAULTS.sw);
+  fillSelect(F('importer'), PROG, DEFAULTS.importer);
+  fillSelect(F('bpmn'), PROG, DEFAULTS.bpmn);
+  initErpCombo();
+  $('kAddBtn').onclick = () => openModal(null);
+  $('kf_save').onclick = saveModal;
+  $('kf_delete').onclick = deleteModal;
+  document.querySelectorAll('#kov [data-kclose]').forEach(b => b.onclick = closeModal);
+  $('kov').addEventListener('click', e => { if (e.target === $('kov')) closeModal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('kov').classList.contains('show')) closeModal(); });
 }

@@ -511,8 +511,9 @@ export async function saveKunde(kunde) {
   if (kunde.id) {
     const i = data.kunden.findIndex(k => k.id === kunde.id);
     if (i === -1) throw new Error(`Kunde ${kunde.id} nicht gefunden.`);
-    // nr ist systemvergeben → aus dem Bestand erhalten (analog zu saveTicket).
-    const merged = normalizeKunde({ ...kunde, nr: kunde.nr ?? data.kunden[i].nr });
+    // nr ist systemvergeben → aus dem Bestand erhalten (auch bei leerem String, analog saveTicket).
+    const nr = (kunde.nr === '' || kunde.nr == null) ? data.kunden[i].nr : kunde.nr;
+    const merged = normalizeKunde({ ...kunde, nr });
     data.kunden[i] = merged;
     write(data);
     return merged;
