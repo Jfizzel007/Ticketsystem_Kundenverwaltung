@@ -6,7 +6,7 @@ import { PRIO, STATUS_ORDER } from './schema.js';
 // Anzeige-Schlüssel eines Tickets, z. B. „WEB-12" (Projekt-key + laufende nr).
 export function ticketKey(t, projMap) {
   const p = projMap[t.projekt_id];
-  return `${p ? p.key : '?'}-${t.nr}`;
+  return `${p ? p.key : '?'}-${t.nr ?? '?'}`;
 }
 
 // Filtert Tickets nach { q, status, zust, label }. Leere Filterwerte = „alle".

@@ -3,7 +3,7 @@
 // bearbeiten + Kommentare). Statuswechsel = M2.3 (über moveTicket).
 
 import * as store from './store/index.js';
-import { STATUS, PRIO, TYP, find } from './schema.js';
+import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
 import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, rerenderDetailIfOpen } from './kunden.js';
@@ -34,7 +34,7 @@ const fmtDur = sek => {
 
 // Millisekunden (Durchlaufzeiten) → „3,0 d" / „5,5 h" / „45 m" / „–".
 const fmtDurMs = msv => {
-  if (msv == null) return '–';
+  if (msv == null || !Number.isFinite(msv)) return '–';
   const h = msv / 3600000;
   if (h < 1) return `${Math.round(msv / 60000)} m`;
   if (h < 24) return `${h.toFixed(1).replace('.', ',')} h`;
@@ -420,6 +420,9 @@ async function openDetail(id) {
     $('f_zustaendig').value = t.zustaendig || '';
     $('f_labels').value = (t.labels || []).join(', ');
     fillSelects(t);
+    $('f_status').disabled = false;           // Bearbeiten: Statuswechsel erlaubt (→ moveTicket)
+    $('mDelete').style.visibility = 'visible'; // Löschen nur für bestehende Tickets
+    $('detailExtras').style.display = '';      // Zeiterfassung/Kommentare anzeigen
 
     const key = ticketKey(t, projMap);
     $('mTitle').textContent = key;
@@ -443,8 +446,54 @@ async function openDetail(id) {
   }
 }
 
+// Neues Ticket anlegen: leeres Formular mit Defaults. Status startet im Backlog
+// (Feld gesperrt) — spätere Statuswechsel laufen über moveTicket und erzeugen so
+// Transitions. Zeiterfassung/Kommentare brauchen ein gespeichertes Ticket → erst
+// nach dem Anlegen verfügbar.
+function openNew() {
+  currentTicket = {
+    typ: DEFAULTS.typ, status: DEFAULTS.status, prioritaet: DEFAULTS.prioritaet,
+    titel: '', beschreibung: '', zustaendig: '', labels: [],
+    projekt_id: Object.values(projMap)[0]?.id ?? null,
+    sprint_id: null, kunde_id: null,
+  };
+  $('f_titel').value = '';
+  $('f_titel').classList.remove('invalid');
+  $('f_beschreibung').value = '';
+  $('f_zustaendig').value = '';
+  $('f_labels').value = '';
+  fillSelects(currentTicket);
+  $('f_status').disabled = true;             // neue Tickets starten im Backlog
+  $('mDelete').style.visibility = 'hidden';
+  $('detailExtras').style.display = 'none';
+  $('mTitle').textContent = 'Neues Ticket';
+  $('mKey').textContent = '';
+  $('ov').classList.add('show');
+  $('f_titel').focus();
+}
+
+async function deleteCurrentTicket() {
+  if (!currentTicket || !currentTicket.id) return;
+  const key = ticketKey(currentTicket, projMap);
+  if (!confirm(`Ticket ${key} wirklich löschen? Kommentare, Worklogs und der Status-Verlauf werden mitgelöscht. Das kann nicht rückgängig gemacht werden.`)) return;
+  const btn = $('mDelete');
+  btn.disabled = true;
+  try {
+    await store.deleteTicket(currentTicket.id);
+    closeDetail();
+    await refresh();
+    toast('Ticket gelöscht.');
+  } catch (e) {
+    toast('Löschen fehlgeschlagen.');
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function closeDetail() {
   $('ov').classList.remove('show');
+  $('f_status').disabled = false;   // Sperre des Anlegen-Modus zurücknehmen
   currentTicket = null;
 }
 
@@ -459,9 +508,11 @@ async function saveDetail() {
   }
   const btn = $('mSave');
   btn.disabled = true;
+  const isNew = !currentTicket.id;
   try {
-    // Vollständiges Objekt als Basis (Lesson „save-vollstaendiges-objekt"); Status bleibt
-    // unverändert — Wechsel läuft über moveTicket (M2.3), nicht über saveTicket.
+    // Vollständiges Objekt als Basis (Lesson „save-vollstaendiges-objekt"); bei bestehenden
+    // Tickets bleibt der Status unverändert — Wechsel läuft über moveTicket (M2.3), nicht über
+    // saveTicket. Neue Tickets werden mit dem Default-Status (Backlog) angelegt.
     await store.saveTicket({
       ...currentTicket,
       titel,
@@ -475,7 +526,7 @@ async function saveDetail() {
     });
     closeDetail();
     await refresh();
-    toast('Gespeichert.');
+    toast(isNew ? 'Ticket angelegt.' : 'Gespeichert.');
   } catch (e) {
     toast('Fehler beim Speichern.');
     console.error(e);
@@ -545,6 +596,7 @@ async function addWorklogEntry() {
 // nur so entsteht die status_transition. NICHT über saveTicket/saveDetail.
 async function changeStatus(newStatus) {
   if (!currentTicket || newStatus === currentTicket.status) return;
+  if (!currentTicket.id) { currentTicket.status = newStatus; return; }  // neues Ticket: nur lokal
   const sel = $('f_status');
   sel.disabled = true;
   try {
@@ -768,6 +820,8 @@ function wire() {
   $('importBtn').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreJson(f); e.target.value = ''; });
 
+  $('newTicketBtn').addEventListener('click', openNew);
+  $('mDelete').addEventListener('click', deleteCurrentTicket);
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);

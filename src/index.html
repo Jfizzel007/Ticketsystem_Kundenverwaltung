@@ -55,6 +55,7 @@
           <h1>Tickets</h1>
           <div class="sub" id="ticketSub">Lade …</div>
         </div>
+        <button class="btn" id="newTicketBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Neues Ticket</button>
       </div>
 
       <div class="toolbar">
@@ -200,23 +201,29 @@
       </div>
       <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es?"></textarea></div>
 
-      <div class="sect">Zeiterfassung</div>
-      <div class="sub" id="worklogSum" style="margin-bottom:8px">—</div>
-      <div id="worklogListe"></div>
-      <div class="grid3">
-        <div class="field"><label>Dauer (Std.)</label><input id="f_wl_dauer" inputmode="decimal" placeholder="z. B. 1.5"></div>
-        <div class="field"><label>Datum</label><input type="date" id="f_wl_datum"></div>
-        <div class="field"><label>Notiz</label><input id="f_wl_notiz" placeholder="woran gearbeitet?"></div>
-      </div>
-      <div style="margin-bottom:16px"><button class="btn ghost" id="addWorklogBtn">Zeit buchen</button></div>
+      <!-- Zeiterfassung + Kommentare brauchen ein gespeichertes Ticket → beim Anlegen ausgeblendet. -->
+      <div id="detailExtras">
+        <div class="sect">Zeiterfassung</div>
+        <div class="sub" id="worklogSum" style="margin-bottom:8px">—</div>
+        <div id="worklogListe"></div>
+        <div class="grid3">
+          <div class="field"><label>Dauer (Std.)</label><input id="f_wl_dauer" inputmode="decimal" placeholder="z. B. 1.5"></div>
+          <div class="field"><label>Datum</label><input type="date" id="f_wl_datum"></div>
+          <div class="field"><label>Notiz</label><input id="f_wl_notiz" placeholder="woran gearbeitet?"></div>
+        </div>
+        <div style="margin-bottom:16px"><button class="btn ghost" id="addWorklogBtn">Zeit buchen</button></div>
 
-      <div class="sect">Kommentare</div>
-      <div id="kommentarListe"></div>
-      <div class="field full"><label>Neuer Kommentar</label><textarea id="f_kommentar" placeholder="Notiz, Frage, Update …"></textarea></div>
-      <div style="margin-bottom:16px"><button class="btn ghost" id="addKommentarBtn">Kommentar hinzufügen</button></div>
+        <div class="sect">Kommentare</div>
+        <div id="kommentarListe"></div>
+        <div class="field full"><label>Neuer Kommentar</label><textarea id="f_kommentar" placeholder="Notiz, Frage, Update …"></textarea></div>
+        <div style="margin-bottom:16px"><button class="btn ghost" id="addKommentarBtn">Kommentar hinzufügen</button></div>
+      </div>
     </div>
     <div class="mfoot">
-      <span class="cv mono" id="mKey" style="color:var(--ink-soft)"></span>
+      <div style="display:flex;align-items:center;gap:14px">
+        <button class="linktext" id="mDelete" style="visibility:hidden">Löschen</button>
+        <span class="cv mono" id="mKey" style="color:var(--ink-soft)"></span>
+      </div>
       <div class="right">
         <button class="btn ghost" id="mCancel">Schließen</button>
         <button class="btn" id="mSave">Speichern</button>
