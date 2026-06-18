@@ -56,6 +56,7 @@
           <div class="sub" id="ticketSub">Lade …</div>
         </div>
         <div style="display:flex;gap:8px">
+          <button class="btn ghost" id="managePeopleBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Personen</button>
           <button class="btn ghost" id="manageProjBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Projekte</button>
           <button class="btn" id="newTicketBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Neues Ticket</button>
         </div>
@@ -196,7 +197,7 @@
         <div class="field"><label>Priorität</label><select id="f_prio"></select></div>
         <div class="field"><label>Status</label><select id="f_status"></select></div>
       </div>
-      <div class="field full"><label>Zuständig</label><input id="f_zustaendig" placeholder="intern"></div>
+      <div class="field full"><label>Zuständig</label><input id="f_zustaendig" list="zustaendigList" autocomplete="off" placeholder="Person wählen oder eintippen"><datalist id="zustaendigList"></datalist></div>
       <div class="field full"><label>Labels (Komma-getrennt)</label><input id="f_labels" placeholder="z. B. auth, frontend"></div>
       <div class="grid3">
         <div class="field"><label>Projekt</label><select id="f_projekt"></select></div>
@@ -309,6 +310,34 @@
     <div class="mfoot">
       <span></span>
       <div class="right"><button class="btn" id="pDone">Fertig</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Personen-/Team-Verwaltung (Vorstufe zu echten Accounts in Phase 2). Zuständige werden
+     im Ticket aus diesen Namen vorgeschlagen (Combobox), Freitext bleibt möglich. -->
+<div class="overlay" id="perov">
+  <div class="modal">
+    <div class="mhead">
+      <h2>Personen / Team</h2>
+      <button class="iconbtn" id="perClose" aria-label="Schließen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="mbody">
+      <div class="sect">Vorhandene Personen</div>
+      <div class="sub" style="margin-bottom:10px">Werden im Ticket unter „Zuständig" vorgeschlagen. In Phase 2 werden daraus echte Account-Nutzer.</div>
+      <div id="perList"></div>
+      <div class="sect">Neue Person</div>
+      <div class="grid2">
+        <div class="field"><label>Name</label><input id="perf_name" placeholder="z. B. A. Berger"></div>
+        <div class="field"><label>E-Mail (optional)</label><input id="perf_email" placeholder="name@firma.example"></div>
+      </div>
+      <div style="margin-bottom:8px"><button class="btn ghost" id="perf_add">Person hinzufügen</button></div>
+    </div>
+    <div class="mfoot">
+      <span></span>
+      <div class="right"><button class="btn" id="perDone">Fertig</button></div>
     </div>
   </div>
 </div>

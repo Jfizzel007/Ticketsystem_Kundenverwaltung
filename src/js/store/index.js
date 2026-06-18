@@ -19,6 +19,8 @@
 //   addWorklog(ticket_id, w)       -> Promise<Worklog>          (M5.1)
 //   listKunden()/getKunde(id)      -> Kunde[] / Kunde|null      (M6.1, integriertes Kunden-Modul)
 //   saveKunde(k)/deleteKunde(id)   -> Kunde / void              (M6.1; delete löst Ticket-Verknüpfung)
+//   listPersonen()                 -> Person[]                  (Team/Personen; Vorstufe Accounts)
+//   savePerson(p)/deletePerson(id) -> Person / void             (Zuweisung via zustaendig-Combobox)
 //   exportAll()                    -> Promise<{…}>              (M1.1)
 //   importAll(data)                -> Promise<void>             (M1.1)
 //
@@ -50,6 +52,9 @@ export {
   getKunde,
   saveKunde,
   deleteKunde,
+  listPersonen,
+  savePerson,
+  deletePerson,
   exportAll,
   importAll,
 } from './localStore.js';

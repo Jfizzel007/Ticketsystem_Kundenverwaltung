@@ -26,6 +26,7 @@ const EMPTY = () => ({
   kommentare: [],     // ab M2.2
   sprints: [],        // ab M4
   kunden: [],         // integriertes Kunden-Modul — ab M6
+  personen: [],       // Team/Personen — Vorstufe zu echten Accounts (Phase 2)
 });
 
 function uid() {
@@ -473,6 +474,12 @@ function seedDemoIfFirstStart() {
     },
   ];
 
+  // Demo-Personen (Team) — passend zu den Zuständigen der Demo-Tickets.
+  data.personen = [
+    { id: uid(), name: 'A. Berger', email: '', aktiv: true, created_at: daysAgo(30) },
+    { id: uid(), name: 'T. Klein', email: '', aktiv: true, created_at: daysAgo(30) },
+  ];
+
   write(data);
 }
 
@@ -553,6 +560,47 @@ export async function deleteKunde(id) {
   write(data);
 }
 
+// --- Personen / Team (Vorstufe zu echten Accounts in Phase 2) ----------------
+// Bewusst schlank: Name (Pflicht) + optionale E-Mail + aktiv-Flag. In Phase 2
+// (PocketBase Auth) werden daraus echte Account-Nutzer; die Ticket-Zuweisung
+// (`zustaendig`) bleibt vorerst ein Name-String (Combobox), kein harter Verweis.
+function normalizePerson(p) {
+  const o = { ...p };
+  if (o.name == null)  o.name = '';
+  if (o.email == null) o.email = '';
+  if (o.aktiv == null) o.aktiv = true;
+  if (o.created_at == null) o.created_at = nowIso();
+  return o;
+}
+
+export async function listPersonen() {
+  return read().personen.filter(p => p && typeof p === 'object').map(normalizePerson);
+}
+
+export async function savePerson(p) {
+  const data = read();
+  if (p.id) {
+    const i = data.personen.findIndex(x => x && x.id === p.id);
+    if (i === -1) throw new Error(`Person ${p.id} nicht gefunden.`);
+    const merged = normalizePerson({ ...data.personen[i], ...p, created_at: data.personen[i].created_at });
+    data.personen[i] = merged;
+    write(data);
+    return merged;
+  }
+  const created = normalizePerson({ ...p, id: uid() });
+  data.personen.push(created);
+  write(data);
+  return created;
+}
+
+// Löscht nur den Stammsatz. `zustaendig` an Tickets ist Freitext (kein Verweis) →
+// historische Zuweisungen bleiben erhalten, keine Kaskade nötig.
+export async function deletePerson(id) {
+  const data = read();
+  data.personen = data.personen.filter(p => p && p.id !== id);
+  write(data);
+}
+
 // --- Backup ------------------------------------------------------------------
 
 // Vollständiger Bestand. Tickets normalisiert, damit jeder Datensatz alle Felder
@@ -581,6 +629,7 @@ export async function importAll(incoming) {
   data.projekte = data.projekte.map(p => ({ ...p, id: p.id || uid() }));
   data.tickets  = data.tickets.map(t => normalizeTicket({ ...t, id: t.id || uid() }));
   data.kunden   = data.kunden.map(k => normalizeKunde({ ...k, id: k.id || uid() }));
+  data.personen = data.personen.map(p => normalizePerson({ ...p, id: p.id || uid() }));
   // Tickets ohne nr nachnummerieren (pro Projekt), sonst zeigt ticketKey „X-undefined"
   // und die Sortierung wird NaN (Audit-Befund M4).
   for (const t of data.tickets) {

@@ -48,6 +48,7 @@ let transitions = [];             // status_transition-Log (für Reports)
 let worklogs = [];                // alle Worklogs (für Reports)
 let kunden = [];                  // Kunden (für Ticket↔Kunde-Verknüpfung)
 let kundeMap = {};                // kunde_id -> Kunde
+let personen = [];                // Team/Personen (Zuständig-Combobox; Vorstufe Accounts)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '' };
@@ -384,6 +385,17 @@ function fillSelects(t) {
   $('f_kunde').innerHTML = '<option value="">— (kein Kunde)</option>' +
     kunden.map(k => `<option value="${esc(k.id)}">${esc(k.kunde) || '(ohne Name)'}</option>`).join('');
   $('f_kunde').value = t.kunde_id || '';
+  fillZustaendigList();
+}
+
+// Vorschläge für „Zuständig" (Combobox): aktive Personen + bereits vergebene Namen.
+// Freitext bleibt erlaubt — datalist schlägt nur vor.
+function fillZustaendigList() {
+  const names = new Set();
+  personen.filter(p => p.aktiv !== false).forEach(p => p.name && names.add(p.name));
+  tickets.forEach(t => t.zustaendig && names.add(t.zustaendig));
+  $('zustaendigList').innerHTML = [...names].sort((a, b) => a.localeCompare(b))
+    .map(n => `<option value="${esc(n)}"></option>`).join('');
 }
 
 function renderKommentare(list) {
@@ -730,6 +742,69 @@ async function saveProjectRow(id) {
   } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
 }
 
+// --- Personen-/Team-Verwaltung (Zuständig-Combobox; Vorstufe Accounts) --------
+
+function renderPerList() {
+  const host = $('perList');
+  host.innerHTML = personen.length ? personen.map(p => {
+    const used = tickets.filter(t => t.zustaendig === p.name).length;
+    return `<div class="srow">
+      <input class="filter per-name" data-id="${esc(p.id)}" value="${esc(p.name || '')}" title="Name" style="flex:1">
+      <input class="filter per-email" data-id="${esc(p.id)}" value="${esc(p.email || '')}" placeholder="E-Mail" title="E-Mail" style="flex:1">
+      <span class="srow-count">${used} ${used === 1 ? 'Ticket' : 'Tickets'}</span>
+      <button class="btn ghost per-save" data-id="${esc(p.id)}">Speichern</button>
+      <button class="linktext per-del" data-id="${esc(p.id)}">Löschen</button>
+    </div>`;
+  }).join('') : '<div class="sub" style="margin-bottom:8px">Noch keine Personen.</div>';
+}
+
+function openPerModal() {
+  renderPerList();
+  $('perf_name').value = ''; $('perf_email').value = '';
+  $('perf_name').classList.remove('invalid');
+  $('perov').classList.add('show');
+}
+function closePerModal() { $('perov').classList.remove('show'); }
+
+async function addPerson() {
+  const name = $('perf_name').value.trim();
+  if (!name) { $('perf_name').classList.add('invalid'); $('perf_name').focus(); toast('Name darf nicht leer sein.'); return; }
+  const btn = $('perf_add'); btn.disabled = true;
+  try {
+    await store.savePerson({ name, email: $('perf_email').value.trim() });
+    await refresh();
+    renderPerList();
+    $('perf_name').value = ''; $('perf_email').value = ''; $('perf_name').classList.remove('invalid');
+    toast('Person hinzugefügt.');
+  } catch (e) { toast('Hinzufügen fehlgeschlagen.'); console.error(e); }
+  finally { btn.disabled = false; }
+}
+
+async function savePersonRow(id) {
+  const nameEl = document.querySelector(`.per-name[data-id="${id}"]`);
+  const emailEl = document.querySelector(`.per-email[data-id="${id}"]`);
+  if (!nameEl) return;
+  const name = nameEl.value.trim();
+  if (!name) { nameEl.classList.add('invalid'); nameEl.focus(); toast('Name darf nicht leer sein.'); return; }
+  try {
+    await store.savePerson({ id, name, email: emailEl ? emailEl.value.trim() : '' });
+    await refresh();
+    renderPerList();
+    toast('Person gespeichert.');
+  } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
+}
+
+async function deletePersonRow(id) {
+  const p = personen.find(x => x.id === id);
+  if (!confirm(`Person „${p ? p.name : ''}" löschen? Bestehende Ticket-Zuweisungen (Name) bleiben erhalten.`)) return;
+  try {
+    await store.deletePerson(id);
+    await refresh();
+    renderPerList();
+    toast('Person gelöscht.');
+  } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+
 // --- Laden / Wiring ----------------------------------------------------------
 
 // --- Export / Import / CSV (M7.1) --------------------------------------------
@@ -808,6 +883,7 @@ async function load() {
   worklogs = dump.worklogs;
   kunden = dump.kunden || [];
   kundeMap = Object.fromEntries(kunden.map(k => [k.id, k]));
+  personen = dump.personen || [];
 }
 
 // Der (erste) aktive Sprint — Basis fürs Board. null, wenn keiner aktiv ist.
@@ -888,6 +964,15 @@ function wire() {
   $('importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreJson(f); e.target.value = ''; });
 
   $('newTicketBtn').addEventListener('click', () => openNew());
+  $('managePeopleBtn').addEventListener('click', openPerModal);
+  $('perClose').addEventListener('click', closePerModal);
+  $('perDone').addEventListener('click', closePerModal);
+  $('perov').addEventListener('click', e => { if (e.target === $('perov')) closePerModal(); });
+  $('perf_add').addEventListener('click', addPerson);
+  $('perList').addEventListener('click', e => {
+    const s = e.target.closest('.per-save'); if (s) return savePersonRow(s.dataset.id);
+    const d = e.target.closest('.per-del'); if (d) return deletePersonRow(d.dataset.id);
+  });
   $('manageProjBtn').addEventListener('click', openProjModal);
   $('pClose').addEventListener('click', closeProjModal);
   $('pDone').addEventListener('click', closeProjModal);
@@ -909,6 +994,7 @@ function wire() {
     if (e.key !== 'Escape') return;
     if ($('ov').classList.contains('show')) closeDetail();
     else if ($('pov').classList.contains('show')) closeProjModal();
+    else if ($('perov').classList.contains('show')) closePerModal();
   });
 }
 
