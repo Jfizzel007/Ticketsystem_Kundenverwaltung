@@ -15,3 +15,15 @@ export function setCurrentUserId(id) {
     else localStorage.removeItem(CURRENT_USER_KEY);
   } catch { /* localStorage nicht verfügbar → Sitzung ohne Persistenz */ }
 }
+
+// Board-Hintergrund (reine UI-Präferenz, eigener Key wie theme.js).
+const BOARD_BG_KEY = 'werkbank_board_bg';
+export function getBoardBg() {
+  try { return localStorage.getItem(BOARD_BG_KEY) || ''; } catch { return ''; }
+}
+export function setBoardBg(v) {
+  try {
+    if (v) localStorage.setItem(BOARD_BG_KEY, v);
+    else localStorage.removeItem(BOARD_BG_KEY);
+  } catch { /* ohne Persistenz */ }
+}

@@ -8,7 +8,7 @@ import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
 import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, setTicketCreator, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
-import { getCurrentUserId, setCurrentUserId } from './session.js';
+import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg } from './session.js';
 
 const $ = id => document.getElementById(id);
 
@@ -60,6 +60,24 @@ const backlogSort = { key: 'prio', dir: 'asc' };
 let projektFilter = '';           // Board/Backlog auf ein Projekt eingrenzen ('' = alle)
 let boardTeamFilter = '';         // Board zusätzlich auf eine Gruppe eingrenzen ('' = alle)
 let boardGroup = 'status';        // Board-Spalten gruppieren: 'status' | 'bereich'
+let boardBg = getBoardBg();       // Board-Hintergrund (UI-Präferenz, session.js)
+
+// Board-Hintergründe (Trello-artig) — bewusst kräftig, Spalten/Karten haben eigene Flächen.
+const BOARD_BG = {
+  '': '',
+  ozean: 'linear-gradient(135deg,#0093E9 0%,#80D0C7 100%)',
+  sonnenuntergang: 'linear-gradient(135deg,#ff9a9e 0%,#fad0c4 100%)',
+  wald: 'linear-gradient(135deg,#0ba360 0%,#3cba92 100%)',
+  violett: 'linear-gradient(135deg,#a18cd1 0%,#fbc2eb 100%)',
+  nacht: 'linear-gradient(135deg,#2b5876 0%,#4e4376 100%)',
+};
+function applyBoardBg() {
+  const bg = BOARD_BG[boardBg] || '';
+  const el = $('board');
+  el.style.background = bg;
+  el.style.padding = bg ? '14px' : '';
+  el.style.borderRadius = bg ? '12px' : '';
+}
 
 // Projekt-Optionen für die Selects (Board/Backlog/Sprint-Form). withAll: „Alle Projekte" voran.
 function projektOptionsHtml(selectedId, withAll) {
@@ -240,6 +258,8 @@ function renderBoard() {
     teams.map(tm => `<option value="${esc(tm.id)}">${esc(tm.name) || '(ohne Name)'}</option>`).join('');
   $('boardTeam').value = boardTeamFilter;
   $('boardGroup').value = boardGroup;
+  $('boardBg').value = boardBg;
+  applyBoardBg();
 
   // Basis: Tickets nach Projekt + Gruppe.
   let base = tickets;
@@ -1359,6 +1379,7 @@ function wire() {
   $('boardProj').addEventListener('change', e => { projektFilter = e.target.value; renderBoard(); });
   $('boardTeam').addEventListener('change', e => { boardTeamFilter = e.target.value; renderBoard(); });
   $('boardGroup').addEventListener('change', e => { boardGroup = e.target.value; renderBoard(); });
+  $('boardBg').addEventListener('change', e => { boardBg = e.target.value; setBoardBg(boardBg); renderBoard(); });
   $('backlogProj').addEventListener('change', e => { projektFilter = e.target.value; renderBacklog(); });
   $('backlogSort').addEventListener('change', e => { backlogSort.key = e.target.value; renderBacklog(); });
   $('backlogDir').addEventListener('click', () => {
