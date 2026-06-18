@@ -162,6 +162,13 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .side .foot button svg{width:15px;height:15px;stroke-width:1.8;flex:none}
 .side .foot button:hover{background:rgba(255,255,255,.06);color:var(--side-text)}
 
+/* „Angemeldet als" (lokaler Auth-Platzhalter) */
+.curuser{display:flex;flex-direction:column;gap:5px;padding:10px 4px 4px}
+.curuser label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--side-text-soft);padding:0 4px}
+.curuser select{width:100%}
+.teamchk{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer;color:var(--ink-soft)}
+.app.collapsed .curuser label{display:none}
+
 /* Theme-Wähler */
 .themes{display:flex;flex-direction:column;gap:7px;padding-top:14px;margin-top:14px;border-top:1px solid rgba(255,255,255,.1)}
 .themes .tlabel{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--side-text-soft);padding:0 6px}

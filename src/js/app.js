@@ -8,6 +8,7 @@ import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
 import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, setTicketCreator, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
+import { getCurrentUserId, setCurrentUserId } from './session.js';
 
 const $ = id => document.getElementById(id);
 
@@ -49,6 +50,8 @@ let worklogs = [];                // alle Worklogs (für Reports)
 let kunden = [];                  // Kunden (für Ticket↔Kunde-Verknüpfung)
 let kundeMap = {};                // kunde_id -> Kunde
 let personen = [];                // Team/Personen (Zuständig-Combobox; Vorstufe Accounts)
+let teams = [];                   // Gruppen mit Bereichen (Routing/Feintriage)
+let currentUserId = '';           // „angemeldet als" (lokaler Auth-Platzhalter, session.js)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '' };
@@ -773,12 +776,17 @@ function renderPerList() {
   const host = $('perList');
   host.innerHTML = personen.length ? personen.map(p => {
     const used = tickets.filter(t => t.zustaendig === p.name).length;
-    return `<div class="srow">
-      <input class="filter per-name" data-id="${esc(p.id)}" value="${esc(p.name || '')}" title="Name" style="flex:1">
-      <input class="filter per-email" data-id="${esc(p.id)}" value="${esc(p.email || '')}" placeholder="E-Mail" title="E-Mail" style="flex:1">
+    const memberTeams = Array.isArray(p.teams) ? p.teams : [];
+    const teamChecks = teams.length
+      ? teams.map(t => `<label class="teamchk"><input type="checkbox" class="per-team" data-pid="${esc(p.id)}" value="${esc(t.id)}"${memberTeams.includes(t.id) ? ' checked' : ''}> ${esc(t.name) || '(ohne Name)'}</label>`).join('')
+      : '<span class="sub">Noch keine Teams angelegt.</span>';
+    return `<div class="srow" style="flex-wrap:wrap">
+      <input class="filter per-name" data-id="${esc(p.id)}" value="${esc(p.name || '')}" title="Name" style="flex:1;min-width:120px">
+      <input class="filter per-email" data-id="${esc(p.id)}" value="${esc(p.email || '')}" placeholder="E-Mail" title="E-Mail" style="flex:1;min-width:120px">
       <span class="srow-count">${used} ${used === 1 ? 'Ticket' : 'Tickets'}</span>
       <button class="btn ghost per-save" data-id="${esc(p.id)}">Speichern</button>
       <button class="linktext per-del" data-id="${esc(p.id)}">Löschen</button>
+      <div class="teamchks" style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:12px;padding:2px 2px 0">${teamChecks}</div>
     </div>`;
   }).join('') : '<div class="sub" style="margin-bottom:8px">Noch keine Personen.</div>';
 }
@@ -811,8 +819,9 @@ async function savePersonRow(id) {
   if (!nameEl) return;
   const name = nameEl.value.trim();
   if (!name) { nameEl.classList.add('invalid'); nameEl.focus(); toast('Name darf nicht leer sein.'); return; }
+  const teamIds = [...document.querySelectorAll(`.per-team[data-pid="${id}"]:checked`)].map(c => c.value);
   try {
-    await store.savePerson({ id, name, email: emailEl ? emailEl.value.trim() : '' });
+    await store.savePerson({ id, name, email: emailEl ? emailEl.value.trim() : '', teams: teamIds });
     await refresh();
     renderPerList();
     toast('Person gespeichert.');
@@ -827,6 +836,78 @@ async function deletePersonRow(id) {
     await refresh();
     renderPerList();
     toast('Person gelöscht.');
+  } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+
+// --- Teams-/Gruppen-Verwaltung (Routing-Ziele + Bereiche für Feintriage) ------
+
+const parseBereiche = s => s.split(',').map(x => x.trim()).filter(Boolean);
+
+function renderTeamList() {
+  const host = $('teamList');
+  host.innerHTML = teams.length ? teams.map(t => {
+    const used = tickets.filter(tk => tk.team_id === t.id).length;
+    return `<div class="srow" style="flex-wrap:wrap">
+      <input class="filter team-name" data-id="${esc(t.id)}" value="${esc(t.name || '')}" title="Name" style="flex:1;min-width:120px">
+      <input class="filter team-ber" data-id="${esc(t.id)}" value="${esc((t.bereiche || []).join(', '))}" placeholder="Bereiche, kommagetrennt" title="Bereiche" style="flex:2;min-width:160px">
+      <span class="srow-count">${used} ${used === 1 ? 'Ticket' : 'Tickets'}</span>
+      <button class="btn ghost team-save" data-id="${esc(t.id)}">Speichern</button>
+      <button class="linktext team-del" data-id="${esc(t.id)}">Löschen</button>
+    </div>`;
+  }).join('') : '<div class="sub" style="margin-bottom:8px">Noch keine Teams.</div>';
+}
+
+function openTeamModal() {
+  renderTeamList();
+  $('teamf_name').value = ''; $('teamf_bereiche').value = '';
+  $('teamf_name').classList.remove('invalid');
+  $('teamov').classList.add('show');
+}
+function closeTeamModal() { $('teamov').classList.remove('show'); }
+
+function teamNameTaken(name, exceptId) {
+  return teams.some(t => t.id !== exceptId && (t.name || '').toLowerCase() === name.toLowerCase());
+}
+
+async function addTeam() {
+  const name = $('teamf_name').value.trim();
+  if (!name) { $('teamf_name').classList.add('invalid'); $('teamf_name').focus(); toast('Name darf nicht leer sein.'); return; }
+  if (teamNameTaken(name, null)) { $('teamf_name').classList.add('invalid'); $('teamf_name').focus(); toast('Team-Name ist bereits vergeben.'); return; }
+  const btn = $('teamf_add'); btn.disabled = true;
+  try {
+    await store.saveTeam({ name, bereiche: parseBereiche($('teamf_bereiche').value) });
+    await refresh();
+    renderTeamList();
+    $('teamf_name').value = ''; $('teamf_bereiche').value = ''; $('teamf_name').classList.remove('invalid');
+    toast('Team hinzugefügt.');
+  } catch (e) { toast('Hinzufügen fehlgeschlagen.'); console.error(e); }
+  finally { btn.disabled = false; }
+}
+
+async function saveTeamRow(id) {
+  const nameEl = document.querySelector(`.team-name[data-id="${id}"]`);
+  const berEl = document.querySelector(`.team-ber[data-id="${id}"]`);
+  if (!nameEl) return;
+  const name = nameEl.value.trim();
+  if (!name) { nameEl.classList.add('invalid'); nameEl.focus(); toast('Name darf nicht leer sein.'); return; }
+  if (teamNameTaken(name, id)) { nameEl.classList.add('invalid'); nameEl.focus(); toast('Team-Name ist bereits vergeben.'); return; }
+  try {
+    await store.saveTeam({ id, name, bereiche: parseBereiche(berEl ? berEl.value : '') });
+    await refresh();
+    renderTeamList();
+    toast('Team gespeichert.');
+  } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
+}
+
+async function deleteTeamRow(id) {
+  const t = teams.find(x => x.id === id);
+  const used = tickets.filter(tk => tk.team_id === id).length;
+  if (!confirm(`Team „${t ? t.name : ''}" löschen?${used ? ` ${used} Ticket(s) verlieren Gruppe & Kategorie.` : ''} Mitgliedschaften werden entfernt.`)) return;
+  try {
+    await store.deleteTeam(id);
+    await refresh();
+    renderTeamList();
+    toast('Team gelöscht.');
   } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
 }
 
@@ -909,6 +990,29 @@ async function load() {
   kunden = dump.kunden || [];
   kundeMap = Object.fromEntries(kunden.map(k => [k.id, k]));
   personen = dump.personen || [];
+  teams = dump.teams || [];
+  // „angemeldet als" validieren — fällt auf erste aktive Person zurück, falls leer/gelöscht.
+  currentUserId = getCurrentUserId();
+  if (!personen.some(p => p.id === currentUserId)) {
+    currentUserId = (personen.find(p => p.aktiv !== false) || personen[0] || {}).id || '';
+    setCurrentUserId(currentUserId);
+  }
+}
+
+// Aktuell „angemeldete" Person + Team-Mitgliedschaft (lokaler Auth-Platzhalter).
+function currentUser() { return personen.find(p => p.id === currentUserId) || null; }
+function isMemberOfTeam(teamId) {
+  const u = currentUser();
+  return !!(u && Array.isArray(u.teams) && u.teams.includes(teamId));
+}
+function teamName(id) { const t = teams.find(x => x.id === id); return t ? t.name : ''; }
+
+function fillCurrentUserSelect() {
+  const sel = $('currentUser');
+  const list = personen.filter(p => p.aktiv !== false);
+  sel.innerHTML = (list.length ? '' : '<option value="">— keine Personen —</option>') +
+    list.map(p => `<option value="${esc(p.id)}">${esc(p.name) || '(ohne Name)'}</option>`).join('');
+  sel.value = currentUserId;
 }
 
 // Der (erste) aktive Sprint — Basis fürs Board. null, wenn keiner aktiv ist.
@@ -926,6 +1030,7 @@ const fmtD = d => {
 async function refresh() {
   await load();
   fillFilters();
+  fillCurrentUserSelect();
   renderActive();
   rerenderDetailIfOpen();   // offene Kunden-Detailseite aktuell halten (Cross-View-Frische)
 }
@@ -1000,6 +1105,16 @@ function wire() {
     const s = e.target.closest('.per-save'); if (s) return savePersonRow(s.dataset.id);
     const d = e.target.closest('.per-del'); if (d) return deletePersonRow(d.dataset.id);
   });
+  $('manageTeamsBtn').addEventListener('click', openTeamModal);
+  $('teamClose').addEventListener('click', closeTeamModal);
+  $('teamDone').addEventListener('click', closeTeamModal);
+  $('teamov').addEventListener('click', e => { if (e.target === $('teamov')) closeTeamModal(); });
+  $('teamf_add').addEventListener('click', addTeam);
+  $('teamList').addEventListener('click', e => {
+    const s = e.target.closest('.team-save'); if (s) return saveTeamRow(s.dataset.id);
+    const d = e.target.closest('.team-del'); if (d) return deleteTeamRow(d.dataset.id);
+  });
+  $('currentUser').addEventListener('change', e => { currentUserId = e.target.value; setCurrentUserId(currentUserId); refresh(); });
   $('manageProjBtn').addEventListener('click', openProjModal);
   $('pClose').addEventListener('click', closeProjModal);
   $('pDone').addEventListener('click', closeProjModal);
@@ -1022,6 +1137,7 @@ function wire() {
     if ($('ov').classList.contains('show')) closeDetail();
     else if ($('pov').classList.contains('show')) closeProjModal();
     else if ($('perov').classList.contains('show')) closePerModal();
+    else if ($('teamov').classList.contains('show')) closeTeamModal();
   });
 }
 
@@ -1032,6 +1148,7 @@ async function init() {
   setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
   setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
   fillFilters();
+  fillCurrentUserSelect();
   wire();
   showView('tickets');
 }
