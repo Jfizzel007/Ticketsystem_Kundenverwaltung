@@ -207,28 +207,34 @@
       <div class="grid3">
         <div class="field"><label>Typ</label><select id="f_typ"></select></div>
         <div class="field"><label>Priorität</label><select id="f_prio"></select></div>
-        <div class="field"><label>Status</label><select id="f_status"></select></div>
+        <div class="field" id="fld_status"><label>Status</label><select id="f_status"></select></div>
       </div>
-      <div class="field full"><label>Zuständig</label><input id="f_zustaendig" list="zustaendigList" autocomplete="off" placeholder="Person wählen oder eintippen"><datalist id="zustaendigList"></datalist></div>
-      <div class="field full"><label>Labels (Komma-getrennt)</label><input id="f_labels" placeholder="z. B. auth, frontend"></div>
+      <div class="grid2">
+        <div class="field" id="fld_team"><label>Gruppe (zuständiges Team)</label><select id="f_team"></select></div>
+        <div class="field" id="fld_kategorie"><label>Kategorie / Bereich</label><select id="f_kategorie"></select></div>
+      </div>
+      <div class="field full" id="fld_zustaendig"><label>Zuständig</label><input id="f_zustaendig" list="zustaendigList" autocomplete="off" placeholder="Person wählen oder eintippen"><datalist id="zustaendigList"></datalist></div>
+      <div class="field full" id="fld_labels"><label>Labels (Komma-getrennt)</label><input id="f_labels" placeholder="z. B. auth, frontend"></div>
       <div class="grid3">
-        <div class="field"><label>Projekt</label><select id="f_projekt"></select></div>
-        <div class="field"><label>Sprint</label><select id="f_sprint"></select></div>
+        <div class="field" id="fld_projekt"><label>Projekt</label><select id="f_projekt"></select></div>
+        <div class="field" id="fld_sprint"><label>Sprint</label><select id="f_sprint"></select></div>
         <div class="field"><label>Kunde</label><select id="f_kunde"></select></div>
       </div>
       <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es?"></textarea></div>
 
       <!-- Zeiterfassung + Kommentare brauchen ein gespeichertes Ticket → beim Anlegen ausgeblendet. -->
       <div id="detailExtras">
-        <div class="sect">Zeiterfassung</div>
-        <div class="sub" id="worklogSum" style="margin-bottom:8px">—</div>
-        <div id="worklogListe"></div>
-        <div class="grid3">
-          <div class="field"><label>Dauer (Std.)</label><input id="f_wl_dauer" inputmode="decimal" placeholder="z. B. 1.5"></div>
-          <div class="field"><label>Datum</label><input type="date" id="f_wl_datum"></div>
-          <div class="field"><label>Notiz</label><input id="f_wl_notiz" placeholder="woran gearbeitet?"></div>
+        <div id="worklogBlock">
+          <div class="sect">Zeiterfassung</div>
+          <div class="sub" id="worklogSum" style="margin-bottom:8px">—</div>
+          <div id="worklogListe"></div>
+          <div class="grid3">
+            <div class="field"><label>Dauer (Std.)</label><input id="f_wl_dauer" inputmode="decimal" placeholder="z. B. 1.5"></div>
+            <div class="field"><label>Datum</label><input type="date" id="f_wl_datum"></div>
+            <div class="field"><label>Notiz</label><input id="f_wl_notiz" placeholder="woran gearbeitet?"></div>
+          </div>
+          <div style="margin-bottom:16px"><button class="btn ghost" id="addWorklogBtn">Zeit buchen</button></div>
         </div>
-        <div style="margin-bottom:16px"><button class="btn ghost" id="addWorklogBtn">Zeit buchen</button></div>
 
         <div class="sect">Kommentare</div>
         <div id="kommentarListe"></div>

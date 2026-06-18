@@ -51,6 +51,7 @@ let kunden = [];                  // Kunden (für Ticket↔Kunde-Verknüpfung)
 let kundeMap = {};                // kunde_id -> Kunde
 let personen = [];                // Team/Personen (Zuständig-Combobox; Vorstufe Accounts)
 let teams = [];                   // Gruppen mit Bereichen (Routing/Feintriage)
+let teamMap = {};                 // team_id -> Team
 let currentUserId = '';           // „angemeldet als" (lokaler Auth-Platzhalter, session.js)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
@@ -99,6 +100,7 @@ function cardHtml(t) {
     <div class="cfacts">
       <div><div class="cl">Priorität</div><div class="cv">${pill(pr.label, pr.soft, pr.color)}</div></div>
       <div><div class="cl">Zuständig</div><div class="cv">${t.zustaendig ? esc(t.zustaendig) : '—'}</div></div>
+      ${t.team_id && teamMap[t.team_id] ? `<div><div class="cl">Gruppe</div><div class="cv">${esc(teamMap[t.team_id].name)}${t.kategorie ? ' · ' + esc(t.kategorie) : ''}</div></div>` : ''}
       ${t.kunde_id && kundeMap[t.kunde_id] ? `<div class="cfull"><div class="cl">Kunde</div><div class="cv">${esc(kundeMap[t.kunde_id].kunde)}</div></div>` : ''}
       <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
     </div>
@@ -413,7 +415,35 @@ function fillSelects(t) {
   $('f_kunde').innerHTML = '<option value="">— (kein Kunde)</option>' +
     kunden.map(k => `<option value="${esc(k.id)}">${esc(k.kunde) || '(ohne Name)'}</option>`).join('');
   $('f_kunde').value = t.kunde_id || '';
+  $('f_team').innerHTML = '<option value="">— (keine Gruppe)</option>' +
+    teams.map(tm => `<option value="${esc(tm.id)}">${esc(tm.name) || '(ohne Name)'}</option>`).join('');
+  $('f_team').value = t.team_id || '';
+  fillKategorie(t.team_id || '', t.kategorie || '');
   fillZustaendigList();
+  applyTicketMask();
+}
+
+// Kategorie-Optionen = Bereiche des gewählten Teams; Wert nur halten, wenn er existiert.
+function fillKategorie(teamId, current) {
+  const team = teamMap[teamId];
+  const bereiche = team ? team.bereiche : [];
+  $('f_kategorie').innerHTML = '<option value="">— (offen)</option>' +
+    bereiche.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  $('f_kategorie').value = bereiche.includes(current) ? current : '';
+}
+
+// Rollenabhängige Maske: Mitglied des Ziel-Teams (oder keine Gruppe) → volle Maske;
+// Nicht-Mitglied (Melder) → reduziert. Kategorie nur für Mitglieder editierbar.
+function applyTicketMask() {
+  const teamId = $('f_team').value;
+  const team = teamMap[teamId];
+  const member = !teamId || isMemberOfTeam(teamId);
+  $('fld_kategorie').style.display = (team && team.bereiche.length) ? '' : 'none';
+  $('f_kategorie').disabled = !member;
+  for (const id of ['fld_status', 'fld_zustaendig', 'fld_labels', 'fld_projekt', 'fld_sprint']) {
+    $(id).style.display = member ? '' : 'none';
+  }
+  const wb = $('worklogBlock'); if (wb) wb.style.display = member ? '' : 'none';
 }
 
 // Vorschläge für „Zuständig" (Combobox): aktive Personen + bereits vergebene Namen.
@@ -569,6 +599,8 @@ async function saveDetail() {
       projekt_id: $('f_projekt').value || null,
       sprint_id: $('f_sprint').value || null,
       kunde_id: $('f_kunde').value || null,
+      team_id: $('f_team').value || null,
+      kategorie: $('f_kategorie').value || '',
     });
     closeDetail();
     await refresh();
@@ -991,6 +1023,7 @@ async function load() {
   kundeMap = Object.fromEntries(kunden.map(k => [k.id, k]));
   personen = dump.personen || [];
   teams = dump.teams || [];
+  teamMap = Object.fromEntries(teams.map(t => [t.id, t]));
   // „angemeldet als" validieren — fällt auf erste aktive Person zurück, falls leer/gelöscht.
   currentUserId = getCurrentUserId();
   if (!personen.some(p => p.id === currentUserId)) {
@@ -1125,6 +1158,10 @@ function wire() {
     if (b) saveProjectRow(b.dataset.id);
   });
   $('mDelete').addEventListener('click', deleteCurrentTicket);
+  $('f_team').addEventListener('change', () => {
+    fillKategorie($('f_team').value, '');   // anderes Team → andere Bereiche, Kategorie zurücksetzen
+    applyTicketMask();
+  });
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);
