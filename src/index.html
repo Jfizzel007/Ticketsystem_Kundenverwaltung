@@ -29,6 +29,9 @@
       <button data-view="reports">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Reports
       </button>
+      <button data-view="kunden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Kunden
+      </button>
     </nav>
     <div class="themes" id="themes"></div>
   </aside>
@@ -111,6 +114,35 @@
       <div id="reportStatus" style="margin-bottom:22px"></div>
       <div class="sect">Durchlaufzeiten (erledigte Tickets)</div>
       <div id="reportDone"></div>
+    </section>
+
+    <!-- Integriertes Kunden-Modul (M6). DOM-IDs k-präfixiert wg. Kollision mit Ticket-Views. -->
+    <section id="view-kunden" style="display:none">
+      <div class="head">
+        <div><h1>Kunden</h1><div class="sub">Alle Kunden &amp; Rollout-Status auf einen Blick.</div></div>
+      </div>
+      <div class="stats" id="kstats"></div>
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="ksearch" placeholder="Suche über alle Felder …">
+        </div>
+        <select class="filter" id="kfStatus"><option value="">Alle Status</option></select>
+        <select class="filter" id="kfVer"><option value="">Alle Verantwortlichen</option></select>
+        <select class="filter" id="kfLand"><option value="">Alle Länder</option></select>
+        <select class="filter" id="kfSort" title="Sortieren nach">
+          <option value="nr">Sortierung: NR</option>
+          <option value="kunde">Sortierung: Name</option>
+          <option value="status">Sortierung: Status</option>
+          <option value="prio">Sortierung: Priorität</option>
+          <option value="naechster">Sortierung: Nächster Termin</option>
+        </select>
+        <button class="sortdir" id="ksortDir" title="Sortierrichtung umschalten">↑</button>
+        <button class="privbtn" id="kprivBtn" type="button" aria-pressed="false" title="Kundenmodus: Karten unkenntlich machen (Strg+Shift+P)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>Kundenmodus
+        </button>
+      </div>
+      <div class="cards" id="kcards"></div>
     </section>
   </main>
 </div>

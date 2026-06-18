@@ -6,6 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
+import { initKunden, renderKunden } from './kunden.js';
 import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
@@ -338,6 +339,7 @@ function renderActive() {
   if (view === 'board') renderBoard();
   else if (view === 'backlog') renderBacklog();
   else if (view === 'reports') renderReports();
+  else if (view === 'kunden') renderKunden();   // eigenes Modul (kunden.js)
   else render();
 }
 
@@ -347,6 +349,7 @@ function showView(v) {
   $('view-board').style.display = v === 'board' ? '' : 'none';
   $('view-backlog').style.display = v === 'backlog' ? '' : 'none';
   $('view-reports').style.display = v === 'reports' ? '' : 'none';
+  $('view-kunden').style.display = v === 'kunden' ? '' : 'none';
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === v));
   renderActive();
@@ -694,6 +697,7 @@ function wire() {
 async function init() {
   initThemes();
   await load();
+  await initKunden();   // Kunden-Modul: Filter-Optionen + Events einmalig verdrahten
   fillFilters();
   wire();
   showView('tickets');
