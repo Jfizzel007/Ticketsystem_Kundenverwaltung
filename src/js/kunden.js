@@ -7,6 +7,8 @@
 
 import * as store from './store/index.js';
 import { STATUS, SW, PROG, PRIO, KANAL, DEFAULTS, COLS, FIELDS, find } from './kundeschema.js';
+import { STATUS as TICKET_STATUS } from './schema.js';
+import { ticketKey } from './ticketfilter.js';
 
 const $ = id => document.getElementById(id);
 
@@ -45,6 +47,12 @@ let gMode = 'notiz';          // Gesprächs-Eingabemodus: 'notiz' | 'qa'
 let qaOpenId = null;          // aufgeklappter Q&A-Eintrag (id)
 let heuteFragenOpen = new Set();  // im Heute-Cockpit aufgeklappte Fragen-Gruppen (Kunden-ids)
 let detailReturn = 'kunden';      // Ursprungs-View der offenen Detailseite (für „Zurück")
+let allTickets = [];              // alle Tickets (für „Verknüpfte Tickets" je Kunde)
+let projMapK = {};                // projekt_id -> Projekt (für ticketKey)
+let ticketOpener = null;          // von app.js registriert: öffnet ein Ticket-Detail
+
+// app.js reicht hierüber sein openDetail durch (vermeidet zirkulären Import).
+export function setTicketOpener(fn) { ticketOpener = fn; }
 
 function pill(arr, id) {
   const o = find(arr, id);
@@ -438,6 +446,7 @@ function backToUebersicht() {
 function renderKundeSeite() {
   const k = kunden.find(x => x.id === currentKundeId);
   if (!k) { backToUebersicht(); return; }
+  const myTickets = allTickets.filter(tk => tk.kunde_id === k.id);
   const meta = ['№ ' + esc(k.nr)];
   if (k.ap) meta.push(esc(k.ap));
   if (k.land) meta.push(esc(k.land));
@@ -527,11 +536,24 @@ function renderKundeSeite() {
           <div class="tdlist">${todosHtml}</div>
           <div class="tdadd"><input id="tdnew" placeholder="Neue Aufgabe …"><input type="date" id="tdnewdate" title="Fällig am (optional)"><button class="btn" id="tdadd">+ Hinzufügen</button></div>
         </div>
+        <div class="kbox"><h4>Verknüpfte Tickets <span class="cnt">${myTickets.length}</span></h4>
+          <div class="ktlist">${myTickets.length
+            ? myTickets.map(tk => {
+                const s = find(TICKET_STATUS, tk.status);
+                return `<div class="ktrow" data-tid="${esc(tk.id)}"><span class="cv mono">${esc(ticketKey(tk, projMapK))}</span><span class="ktt">${tk.titel ? esc(tk.titel) : '—'}</span><span class="pill" style="background:${s.soft};color:${s.color}">${esc(s.label)}</span></div>`;
+              }).join('')
+            : '<div class="kplaceholder">Keine verknüpften Tickets.</div>'}</div>
+        </div>
       </div>
     </div>`;
 
   $('kback').onclick = backToUebersicht;
   $('kedit').onclick = () => openModal(currentKundeId);
+
+  // Verknüpftes Ticket öffnen (über den von app.js registrierten Opener).
+  $('view-kunde').querySelectorAll('.ktrow').forEach(r => r.onclick = () => {
+    if (ticketOpener) ticketOpener(r.dataset.tid);
+  });
 
   $('view-kunde').querySelectorAll('.kfld[data-edit]').forEach(fld => fld.onclick = e => {
     if (e.target.closest('a, .copyval')) return;
@@ -772,7 +794,10 @@ function renderTermineBody() {
 }
 
 async function loadKunden() {
-  kunden = await store.listKunden();
+  const [k, t, p] = await Promise.all([store.listKunden(), store.listTickets(), store.listProjekte()]);
+  kunden = k;
+  allTickets = t;
+  projMapK = Object.fromEntries(p.map(x => [x.id, x]));
 }
 
 // Wird beim Anzeigen der Kunden-View aufgerufen (frisch laden + rendern).

@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden, renderHeute, renderTermine } from './kunden.js';
+import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener } from './kunden.js';
 import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
@@ -46,6 +46,8 @@ let projMap = {};                 // projekt_id -> Projekt
 let sprints = [];                 // alle Sprints (sortiert)
 let transitions = [];             // status_transition-Log (für Reports)
 let worklogs = [];                // alle Worklogs (für Reports)
+let kunden = [];                  // Kunden (für Ticket↔Kunde-Verknüpfung)
+let kundeMap = {};                // kunde_id -> Kunde
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '' };
@@ -85,6 +87,7 @@ function cardHtml(t) {
     <div class="cfacts">
       <div><div class="cl">Priorität</div><div class="cv">${pill(pr.label, pr.soft, pr.color)}</div></div>
       <div><div class="cl">Zuständig</div><div class="cv">${t.zustaendig ? esc(t.zustaendig) : '—'}</div></div>
+      ${t.kunde_id && kundeMap[t.kunde_id] ? `<div class="cfull"><div class="cl">Kunde</div><div class="cv">${esc(kundeMap[t.kunde_id].kunde)}</div></div>` : ''}
       <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
     </div>
   </div>`;
@@ -374,6 +377,9 @@ function fillSelects(t) {
   $('f_sprint').innerHTML = '<option value="">— (Backlog)</option>' +
     sprints.map(sp => `<option value="${esc(sp.id)}">${esc(sp.name) || '(ohne Name)'} · ${esc(sp.status)}</option>`).join('');
   $('f_sprint').value = t.sprint_id || '';
+  $('f_kunde').innerHTML = '<option value="">— (kein Kunde)</option>' +
+    kunden.map(k => `<option value="${esc(k.id)}">${esc(k.kunde) || '(ohne Name)'}</option>`).join('');
+  $('f_kunde').value = t.kunde_id || '';
 }
 
 function renderKommentare(list) {
@@ -465,6 +471,7 @@ async function saveDetail() {
       zustaendig: $('f_zustaendig').value.trim(),
       labels: $('f_labels').value.split(',').map(s => s.trim()).filter(Boolean),
       sprint_id: $('f_sprint').value || null,
+      kunde_id: $('f_kunde').value || null,
     });
     closeDetail();
     await refresh();
@@ -615,6 +622,8 @@ async function load() {
   sprints = sp;
   transitions = dump.transitions;
   worklogs = dump.worklogs;
+  kunden = dump.kunden || [];
+  kundeMap = Object.fromEntries(kunden.map(k => [k.id, k]));
 }
 
 // Der (erste) aktive Sprint — Basis fürs Board. null, wenn keiner aktiv ist.
@@ -703,6 +712,7 @@ async function init() {
   initThemes();
   await load();
   await initKunden();   // Kunden-Modul: Filter-Optionen + Events einmalig verdrahten
+  setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
   fillFilters();
   wire();
   showView('tickets');
