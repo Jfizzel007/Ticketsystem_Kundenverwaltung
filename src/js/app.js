@@ -5,6 +5,7 @@
 import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
+import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
 import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
@@ -30,9 +31,20 @@ const fmtDur = sek => {
   return h ? (mm ? `${h}h ${mm}m` : `${h}h`) : `${mm}m`;
 };
 
+// Millisekunden (Durchlaufzeiten) → „3,0 d" / „5,5 h" / „45 m" / „–".
+const fmtDurMs = msv => {
+  if (msv == null) return '–';
+  const h = msv / 3600000;
+  if (h < 1) return `${Math.round(msv / 60000)} m`;
+  if (h < 24) return `${h.toFixed(1).replace('.', ',')} h`;
+  return `${(h / 24).toFixed(1).replace('.', ',')} d`;
+};
+
 let tickets = [];                 // alle Tickets (normalisiert, sortiert)
 let projMap = {};                 // projekt_id -> Projekt
 let sprints = [];                 // alle Sprints (sortiert)
+let transitions = [];             // status_transition-Log (für Reports)
+let worklogs = [];                // alle Worklogs (für Reports)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '' };
@@ -275,10 +287,57 @@ function renderBacklog() {
   $('backlogSub').textContent = `${items.length} ${items.length === 1 ? 'Ticket' : 'Tickets'} ohne Sprint`;
 }
 
+// --- Reports (Flow-Metriken) -------------------------------------------------
+
+function statCard(label, value, sub) {
+  return `<div class="stat">
+    <div class="n">${esc(String(value))}</div>
+    <div class="l">${esc(label)}</div>
+    ${sub ? `<div class="l" style="text-transform:none;letter-spacing:0;margin-top:3px;font-weight:500">${esc(sub)}</div>` : ''}
+  </div>`;
+}
+
+function renderReports() {
+  const rep = computeReport(tickets, transitions);
+  const wlSum = worklogs.reduce((s, w) => s + (w.sekunden || 0), 0);
+
+  $('reportStats').innerHTML = [
+    statCard('WIP (offen)', rep.wip),
+    statCard('Ø Cycle Time', fmtDurMs(rep.cycleAvgMs), `${rep.cycleN} erledigt`),
+    statCard('Ø Lead Time', fmtDurMs(rep.leadAvgMs), `${rep.leadN} erledigt`),
+    statCard('Erledigt', rep.doneN),
+    statCard('Tickets gesamt', tickets.length),
+    statCard('Gebuchte Zeit', fmtDur(wlSum)),
+  ].join('');
+
+  $('reportStatus').innerHTML = STATUS.map(s => {
+    const n = rep.statusN[s.id] || 0;
+    return `<div class="wlrow">
+      <span class="wl-dur">${esc(fmtDurMs(rep.statusAvgMs[s.id] ?? null))}</span>
+      <span class="wl-date">${pill(s.label, s.soft, s.color)}</span>
+      <span class="wl-note">${n} abgeschlossene${n === 1 ? 'r Abschnitt' : ' Abschnitte'}</span>
+    </div>`;
+  }).join('');
+
+  const done = tickets.filter(t => t.status === 'erledigt');
+  $('reportDone').innerHTML = done.length
+    ? done.map(t => {
+        const trs = txOf(transitions, t.id);
+        return `<div class="wlrow">
+          <span class="cv mono">${esc(ticketKey(t, projMap))}</span>
+          <span class="wl-note">${t.titel ? esc(t.titel) : '—'}</span>
+          <span class="wl-date">Lead: ${esc(fmtDurMs(leadTimeMs(t, trs)))}</span>
+          <span class="wl-dur">Cycle: ${esc(fmtDurMs(cycleTimeMs(t)))}</span>
+        </div>`;
+      }).join('')
+    : '<div class="sub">Noch keine erledigten Tickets.</div>';
+}
+
 // Aktive Ansicht rendern.
 function renderActive() {
   if (view === 'board') renderBoard();
   else if (view === 'backlog') renderBacklog();
+  else if (view === 'reports') renderReports();
   else render();
 }
 
@@ -287,6 +346,7 @@ function showView(v) {
   $('view-tickets').style.display = v === 'tickets' ? '' : 'none';
   $('view-board').style.display = v === 'board' ? '' : 'none';
   $('view-backlog').style.display = v === 'backlog' ? '' : 'none';
+  $('view-reports').style.display = v === 'reports' ? '' : 'none';
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === v));
   renderActive();
@@ -456,6 +516,7 @@ async function addWorklogEntry() {
     $('f_wl_dauer').classList.remove('invalid');
     $('f_wl_notiz').value = '';
     renderWorklogs(await store.listWorklogs(currentTicket.id));
+    await refresh();   // globales worklogs-Array aktuell halten (Reports), Modal bleibt offen
     toast('Zeit gebucht.');
   } catch (e) {
     toast('Buchung fehlgeschlagen.');
@@ -538,12 +599,14 @@ async function removeSprint(id) {
 // --- Laden / Wiring ----------------------------------------------------------
 
 async function load() {
-  const [tk, projekte, sp] = await Promise.all([
-    store.listTickets(), store.listProjekte(), store.listSprints(),
+  const [tk, projekte, sp, dump] = await Promise.all([
+    store.listTickets(), store.listProjekte(), store.listSprints(), store.exportAll(),
   ]);
   projMap = Object.fromEntries(projekte.map(p => [p.id, p]));
   tickets = sortByKey(tk, projMap);
   sprints = sp;
+  transitions = dump.transitions;
+  worklogs = dump.worklogs;
 }
 
 // Der (erste) aktive Sprint — Basis fürs Board. null, wenn keiner aktiv ist.
