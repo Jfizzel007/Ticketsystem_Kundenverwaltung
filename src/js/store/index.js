@@ -21,6 +21,8 @@
 //   saveKunde(k)/deleteKunde(id)   -> Kunde / void              (M6.1; delete löst Ticket-Verknüpfung)
 //   listPersonen()                 -> Person[]                  (Team/Personen; Vorstufe Accounts)
 //   savePerson(p)/deletePerson(id) -> Person / void             (Zuweisung via zustaendig-Combobox)
+//   listTeams()                    -> Team[]                     (Gruppen mit Bereichen; Routing C)
+//   saveTeam(t)/deleteTeam(id)     -> Team / void               (delete räumt team_id/kategorie + Mitgliedschaft)
 //   exportAll()                    -> Promise<{…}>              (M1.1)
 //   importAll(data)                -> Promise<void>             (M1.1)
 //
@@ -55,6 +57,9 @@ export {
   listPersonen,
   savePerson,
   deletePerson,
+  listTeams,
+  saveTeam,
+  deleteTeam,
   exportAll,
   importAll,
 } from './localStore.js';

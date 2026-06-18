@@ -27,6 +27,7 @@ const EMPTY = () => ({
   sprints: [],        // ab M4
   kunden: [],         // integriertes Kunden-Modul — ab M6
   personen: [],       // Team/Personen — Vorstufe zu echten Accounts (Phase 2)
+  teams: [],          // Gruppen (mit Bereichen) für Ticket-Routing/Feintriage (C)
 });
 
 function uid() {
@@ -75,6 +76,8 @@ function normalizeTicket(t) {
   if (o.projekt_id === undefined)   o.projekt_id = null;
   if (o.sprint_id === undefined)    o.sprint_id = null;
   if (o.kunde_id === undefined)     o.kunde_id = null;
+  if (o.team_id === undefined)      o.team_id = null;   // zuständige Gruppe (Routing, C.2)
+  if (o.kategorie == null)          o.kategorie = '';   // Bereich im Team (Feintriage, C.2)
   if (o.started_at === undefined)   o.started_at = null;
   if (o.completed_at === undefined) o.completed_at = null;
   if (o.updated_at === undefined)   o.updated_at = null;
@@ -474,10 +477,16 @@ function seedDemoIfFirstStart() {
     },
   ];
 
+  // Demo-Teams (Gruppen mit Bereichen) — Grundlage für Routing + Feintriage.
+  const teamCS = { id: uid(), name: 'Customer Success', bereiche: ['Onboarding', 'Vertrag', 'Sonstiges'], created_at: daysAgo(30) };
+  const teamTech = { id: uid(), name: 'Technik', bereiche: ['Datenbank', 'Netzwerk', 'VPS'], created_at: daysAgo(30) };
+  data.teams = [teamCS, teamTech];
+
   // Demo-Personen (Team) — passend zu den Zuständigen der Demo-Tickets.
+  // A. Berger ist in CS UND Technik, T. Klein nur Technik → beide Rollen testbar.
   data.personen = [
-    { id: uid(), name: 'A. Berger', email: '', aktiv: true, created_at: daysAgo(30) },
-    { id: uid(), name: 'T. Klein', email: '', aktiv: true, created_at: daysAgo(30) },
+    { id: uid(), name: 'A. Berger', email: '', aktiv: true, teams: [teamCS.id, teamTech.id], created_at: daysAgo(30) },
+    { id: uid(), name: 'T. Klein', email: '', aktiv: true, teams: [teamTech.id], created_at: daysAgo(30) },
   ];
 
   write(data);
@@ -569,6 +578,7 @@ function normalizePerson(p) {
   if (o.name == null)  o.name = '';
   if (o.email == null) o.email = '';
   if (o.aktiv == null) o.aktiv = true;
+  if (!Array.isArray(o.teams)) o.teams = [];   // Team-Mitgliedschaften (team-ids), mehrfach möglich
   if (o.created_at == null) o.created_at = nowIso();
   return o;
 }
@@ -601,6 +611,49 @@ export async function deletePerson(id) {
   write(data);
 }
 
+// --- Teams / Gruppen (Routing + Bereiche für Feintriage, C) -------------------
+// Eine Gruppe (z. B. „Technik") hat Bereiche/Kategorien (z. B. Datenbank/Netzwerk/VPS).
+// Tickets werden grob an ein Team geroutet (ticket.team_id) und intern in einen Bereich
+// gelegt (ticket.kategorie). Mitgliedschaft liegt an der Person (person.teams[]).
+function normalizeTeam(t) {
+  const o = { ...t };
+  if (o.name == null) o.name = '';
+  if (!Array.isArray(o.bereiche)) o.bereiche = [];
+  else o.bereiche = o.bereiche.map(b => String(b)).filter(Boolean);
+  if (o.created_at == null) o.created_at = nowIso();
+  return o;
+}
+
+export async function listTeams() {
+  return read().teams.filter(t => t && typeof t === 'object').map(normalizeTeam);
+}
+
+export async function saveTeam(t) {
+  const data = read();
+  if (t.id) {
+    const i = data.teams.findIndex(x => x && x.id === t.id);
+    if (i === -1) throw new Error(`Team ${t.id} nicht gefunden.`);
+    const merged = normalizeTeam({ ...data.teams[i], ...t, created_at: data.teams[i].created_at });
+    data.teams[i] = merged;
+    write(data);
+    return merged;
+  }
+  const created = normalizeTeam({ ...t, id: uid() });
+  data.teams.push(created);
+  write(data);
+  return created;
+}
+
+// Löscht das Team und räumt Referenzen: Tickets verlieren team_id+kategorie,
+// Personen die Mitgliedschaft.
+export async function deleteTeam(id) {
+  const data = read();
+  data.teams = data.teams.filter(t => t && t.id !== id);
+  for (const tk of data.tickets) if (tk.team_id === id) { tk.team_id = null; tk.kategorie = ''; }
+  for (const p of data.personen) if (Array.isArray(p.teams)) p.teams = p.teams.filter(x => x !== id);
+  write(data);
+}
+
 // --- Backup ------------------------------------------------------------------
 
 // Vollständiger Bestand. Tickets normalisiert, damit jeder Datensatz alle Felder
@@ -630,6 +683,7 @@ export async function importAll(incoming) {
   data.tickets  = data.tickets.map(t => normalizeTicket({ ...t, id: t.id || uid() }));
   data.kunden   = data.kunden.map(k => normalizeKunde({ ...k, id: k.id || uid() }));
   data.personen = data.personen.map(p => normalizePerson({ ...p, id: p.id || uid() }));
+  data.teams    = data.teams.map(t => normalizeTeam({ ...t, id: t.id || uid() }));
   // Tickets ohne nr nachnummerieren (pro Projekt), sonst zeigt ticketKey „X-undefined"
   // und die Sortierung wird NaN (Audit-Befund M4).
   for (const t of data.tickets) {
