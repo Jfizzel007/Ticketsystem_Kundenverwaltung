@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, rerenderDetailIfOpen } from './kunden.js';
+import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, setTicketCreator, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
@@ -454,12 +454,13 @@ async function openDetail(id) {
 // (Feld gesperrt) — spätere Statuswechsel laufen über moveTicket und erzeugen so
 // Transitions. Zeiterfassung/Kommentare brauchen ein gespeichertes Ticket → erst
 // nach dem Anlegen verfügbar.
-function openNew() {
+function openNew(preset = {}) {
   currentTicket = {
     typ: DEFAULTS.typ, status: DEFAULTS.status, prioritaet: DEFAULTS.prioritaet,
     titel: '', beschreibung: '', zustaendig: '', labels: [],
     projekt_id: Object.values(projMap)[0]?.id ?? null,
     sprint_id: null, kunde_id: null,
+    ...preset,                                 // z. B. kunde_id beim Anlegen vom Kunden aus
   };
   $('f_titel').value = '';
   $('f_titel').classList.remove('invalid');
@@ -886,7 +887,7 @@ function wire() {
   $('importBtn').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreJson(f); e.target.value = ''; });
 
-  $('newTicketBtn').addEventListener('click', openNew);
+  $('newTicketBtn').addEventListener('click', () => openNew());
   $('manageProjBtn').addEventListener('click', openProjModal);
   $('pClose').addEventListener('click', closeProjModal);
   $('pDone').addEventListener('click', closeProjModal);
@@ -916,6 +917,7 @@ async function init() {
   await load();
   await initKunden();   // Kunden-Modul: Filter-Optionen + Events einmalig verdrahten
   setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
+  setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
   fillFilters();
   wire();
   showView('tickets');

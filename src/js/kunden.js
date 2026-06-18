@@ -53,9 +53,11 @@ let detailReturn = 'kunden';      // Ursprungs-View der offenen Detailseite (fü
 let allTickets = [];              // alle Tickets (für „Verknüpfte Tickets" je Kunde)
 let projMapK = {};                // projekt_id -> Projekt (für ticketKey)
 let ticketOpener = null;          // von app.js registriert: öffnet ein Ticket-Detail
+let ticketCreator = null;         // von app.js registriert: legt ein Ticket für einen Kunden an
 
 // app.js reicht hierüber sein openDetail durch (vermeidet zirkulären Import).
 export function setTicketOpener(fn) { ticketOpener = fn; }
+export function setTicketCreator(fn) { ticketCreator = fn; }
 
 function pill(arr, id) {
   const o = find(arr, id);
@@ -539,7 +541,7 @@ function renderKundeSeite() {
           <div class="tdlist">${todosHtml}</div>
           <div class="tdadd"><input id="tdnew" placeholder="Neue Aufgabe …"><input type="date" id="tdnewdate" title="Fällig am (optional)"><button class="btn" id="tdadd">+ Hinzufügen</button></div>
         </div>
-        <div class="kbox"><h4>Verknüpfte Tickets <span class="cnt">${myTickets.length}</span></h4>
+        <div class="kbox"><h4 style="display:flex;align-items:center;gap:8px">Verknüpfte Tickets <span class="cnt">${myTickets.length}</span><button class="btn ghost ktnew" type="button" style="margin-left:auto;padding:4px 10px">+ Neues Ticket</button></h4>
           <div class="ktlist">${myTickets.length
             ? myTickets.map(tk => {
                 const s = find(TICKET_STATUS, tk.status);
@@ -557,6 +559,9 @@ function renderKundeSeite() {
   $('view-kunde').querySelectorAll('.ktrow').forEach(r => r.onclick = () => {
     if (ticketOpener) ticketOpener(r.dataset.tid);
   });
+  // Schnell ein neues Ticket für DIESEN Kunden anlegen (vorausgefüllt).
+  const ktnew = $('view-kunde').querySelector('.ktnew');
+  if (ktnew) ktnew.onclick = () => { if (ticketCreator) ticketCreator(currentKundeId); };
 
   $('view-kunde').querySelectorAll('.kfld[data-edit]').forEach(fld => fld.onclick = e => {
     if (e.target.closest('a, .copyval')) return;
