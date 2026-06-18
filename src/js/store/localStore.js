@@ -78,6 +78,10 @@ function normalizeTicket(t) {
   if (o.kunde_id === undefined)     o.kunde_id = null;
   if (o.team_id === undefined)      o.team_id = null;   // zuständige Gruppe (Routing, C.2)
   if (o.kategorie == null)          o.kategorie = '';   // Bereich im Team (Feintriage, C.2)
+  if (o.faellig == null)            o.faellig = '';     // Fälligkeitsdatum YYYY-MM-DD (D.1)
+  if (o.betrag === undefined)       o.betrag = null;    // Betrag in € (Zahl) oder null (D.1)
+  if (!Array.isArray(o.checkliste)) o.checkliste = [];  // Subtasks {id,text,erledigt} (D.3)
+  if (!Array.isArray(o.fotos))      o.fotos = [];       // Foto-Anhänge (data-URLs) (D.4)
   if (o.started_at === undefined)   o.started_at = null;
   if (o.completed_at === undefined) o.completed_at = null;
   if (o.updated_at === undefined)   o.updated_at = null;

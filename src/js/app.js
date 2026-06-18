@@ -72,6 +72,51 @@ function pill(label, soft, color) {
   return `<span class="pill" style="background:${soft};color:${color}">${esc(label)}</span>`;
 }
 
+// Betrag (Zahl) → „1.500,00 €"; leer bei null.
+const fmtEuro = n => (n == null || !Number.isFinite(n)) ? ''
+  : n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+// Eingabe „1.500,50" / „1500,5" → Zahl; ungültig/negativ → null.
+function parseBetrag(s) {
+  const v = parseFloat(String(s ?? '').replace(/\./g, '').replace(',', '.').trim());
+  return (Number.isFinite(v) && v >= 0) ? v : null;
+}
+// Überfällig: Fälligkeit in der Vergangenheit und Ticket nicht erledigt.
+const isOverdue = t => !!t.faellig && t.faellig < todayStr() && t.status !== 'erledigt';
+
+// Deterministische Farbe je Freitext (Labels/Avatare) aus einer Theme-Palette.
+const COLOR_POOL = [
+  ['var(--blue)', 'var(--blue-soft)'], ['var(--violet)', 'var(--violet-soft)'],
+  ['var(--amber)', 'var(--amber-soft)'], ['var(--green)', 'var(--green-soft)'],
+  ['var(--red)', 'var(--red-soft)'], ['var(--grey)', 'var(--grey-soft)'],
+];
+function hashIdx(s, n) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h % n;
+}
+const labelColor = name => COLOR_POOL[hashIdx(name, COLOR_POOL.length)];
+function labelTag(name) {
+  const [c, soft] = labelColor(name);
+  return `<span class="ltag" style="background:${soft};color:${c}">${esc(name)}</span>`;
+}
+// Initialen-Avatar zu einem Namen (Farbe deterministisch aus dem Namen).
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  const take = parts.length === 1 ? parts[0].slice(0, 2) : parts[0][0] + parts[parts.length - 1][0];
+  return take.toUpperCase();
+}
+function avatar(name) {
+  if (!name) return '';
+  const [c] = labelColor(name);
+  return `<span class="avatar" style="background:${c}" title="${esc(name)}">${esc(initials(name))}</span>`;
+}
+// Fälligkeits-Badge (rot, wenn überfällig).
+function dueBadge(t) {
+  if (!t.faellig) return '';
+  return `<span class="due${isOverdue(t) ? ' over' : ''}">📅 ${esc(fmtD(t.faellig))}</span>`;
+}
+
 let toastTimer;
 function toast(msg) {
   const el = $('toast');
@@ -88,7 +133,7 @@ function cardHtml(t) {
   const ty = find(TYP, t.typ);
   const pr = PRIO[t.prioritaet] || PRIO.mittel;
   const labels = (t.labels || []).length
-    ? t.labels.map(l => `<span class="ltag">${esc(l)}</span>`).join(' ')
+    ? t.labels.map(labelTag).join(' ')
     : '<span class="cv" style="color:var(--ink-soft)">—</span>';
 
   return `<div class="card" data-id="${esc(t.id)}">
@@ -101,7 +146,9 @@ function cardHtml(t) {
     <div class="csub">${t.beschreibung ? esc(t.beschreibung) : '—'}</div>
     <div class="cfacts">
       <div><div class="cl">Priorität</div><div class="cv">${pill(pr.label, pr.soft, pr.color)}</div></div>
-      <div><div class="cl">Zuständig</div><div class="cv">${t.zustaendig ? esc(t.zustaendig) : '—'}</div></div>
+      <div><div class="cl">Zuständig</div><div class="cv">${t.zustaendig ? avatar(t.zustaendig) + ' ' + esc(t.zustaendig) : '—'}</div></div>
+      ${t.faellig ? `<div><div class="cl">Fällig</div><div class="cv">${dueBadge(t)}</div></div>` : ''}
+      ${t.betrag != null ? `<div><div class="cl">Betrag</div><div class="cv">${esc(fmtEuro(t.betrag))}</div></div>` : ''}
       ${t.team_id && teamMap[t.team_id] ? `<div><div class="cl">Gruppe</div><div class="cv">${esc(teamMap[t.team_id].name)}${t.kategorie ? ' · ' + esc(t.kategorie) : ''}</div></div>` : ''}
       ${t.kunde_id && kundeMap[t.kunde_id] ? `<div class="cfull"><div class="cl">Kunde</div><div class="cv">${esc(kundeMap[t.kunde_id].kunde)}</div></div>` : ''}
       <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
@@ -153,7 +200,7 @@ function fillFilters() {
 function boardCardHtml(t) {
   const ty = find(TYP, t.typ);
   const pr = PRIO[t.prioritaet] || PRIO.mittel;
-  const labels = (t.labels || []).map(l => `<span class="ltag">${esc(l)}</span>`).join(' ');
+  const labels = (t.labels || []).map(labelTag).join(' ');
   return `<div class="bcard" data-id="${esc(t.id)}">
     <div class="bcard-top">
       <span style="color:${ty.color}" title="${esc(ty.label)}">${esc(ty.icon)}</span>
@@ -161,9 +208,10 @@ function boardCardHtml(t) {
       <span class="pill" style="background:${pr.soft};color:${pr.color};margin-left:auto">${esc(pr.label)}</span>
     </div>
     <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
+    ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
     <div class="bcard-foot">
-      <span>${t.zustaendig ? esc(t.zustaendig) : '—'}</span>
-      ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
+      <span class="bcard-meta">${dueBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
+      ${t.zustaendig ? avatar(t.zustaendig) : ''}
     </div>
   </div>`;
 }
@@ -562,6 +610,8 @@ async function openDetail(id) {
     $('f_beschreibung').value = t.beschreibung || '';
     $('f_zustaendig').value = t.zustaendig || '';
     $('f_labels').value = (t.labels || []).join(', ');
+    $('f_faellig').value = t.faellig || '';
+    $('f_betrag').value = t.betrag != null ? String(t.betrag) : '';
     fillSelects(t);
     $('f_status').disabled = false;           // Bearbeiten: Statuswechsel erlaubt (→ moveTicket)
     $('mDelete').style.visibility = 'visible'; // Löschen nur für bestehende Tickets
@@ -606,6 +656,8 @@ function openNew(preset = {}) {
   $('f_beschreibung').value = '';
   $('f_zustaendig').value = '';
   $('f_labels').value = '';
+  $('f_faellig').value = preset.faellig || '';
+  $('f_betrag').value = '';
   fillSelects(currentTicket);
   $('f_status').disabled = true;             // neue Tickets starten im Backlog
   $('mDelete').style.visibility = 'hidden';
@@ -670,6 +722,8 @@ async function saveDetail() {
       kunde_id: $('f_kunde').value || null,
       team_id: $('f_team').value || null,
       kategorie: $('f_kategorie').value || '',
+      faellig: $('f_faellig').value || '',
+      betrag: parseBetrag($('f_betrag').value),
     });
     closeDetail();
     await refresh();

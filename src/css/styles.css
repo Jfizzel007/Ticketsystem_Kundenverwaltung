@@ -167,6 +167,15 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .curuser label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--side-text-soft);padding:0 4px}
 .curuser select{width:100%}
 .teamchk{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer;color:var(--ink-soft)}
+
+/* Avatar (Initialen), Fälligkeits-Badge, Betrag — Karten-Anreicherung (D.1/D.2) */
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  color:#fff;font-size:10px;font-weight:700;letter-spacing:.2px;vertical-align:middle;flex:none}
+.due{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--ink-soft);
+  background:var(--line-soft);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.due.over{color:var(--red);background:var(--red-soft)}
+.bcard-betrag{font-size:11.5px;font-weight:700;color:var(--ink)}
+.bcard-meta{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .app.collapsed .curuser label{display:none}
 
 /* Theme-Wähler */
