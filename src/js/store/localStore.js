@@ -546,8 +546,11 @@ export async function importAll(incoming) {
   if (!incoming || typeof incoming !== 'object') {
     throw new Error('Ungültiges Backup: Objekt mit { projekte, tickets, … } erwartet.');
   }
-  const data = EMPTY();
-  for (const key of Object.keys(data)) {
+  // Bestehende Sammlungen BEHALTEN; nur die im Backup enthaltenen überschreiben.
+  // → Vollrestore (alle Sammlungen vorhanden) ersetzt alles; ein „nur-kunden"-Backup
+  //   (M6.4) übernimmt nur die Kunden und lässt Tickets/Sprints/… unangetastet.
+  const data = read();
+  for (const key of Object.keys(EMPTY())) {
     if (Array.isArray(incoming[key])) data[key] = incoming[key];
   }
   // IDs sicherstellen, damit importierte Sätze über save/delete bearbeitbar bleiben.

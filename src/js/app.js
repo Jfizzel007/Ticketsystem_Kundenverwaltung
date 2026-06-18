@@ -613,6 +613,71 @@ async function removeSprint(id) {
 
 // --- Laden / Wiring ----------------------------------------------------------
 
+// --- Export / Import / CSV (M7.1) --------------------------------------------
+
+function download(filename, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// JSON-Backup: kompletter Bestand (Tickets + Kunden + Transitions/Worklogs/Kommentare/Sprints/Projekte).
+async function backupJson() {
+  try {
+    const data = await store.exportAll();
+    download(`ticketsystem-backup-${todayStr()}.json`,
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    toast('Backup heruntergeladen.');
+  } catch (e) { toast('Backup fehlgeschlagen.'); console.error(e); }
+}
+
+function restoreJson(file) {
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      const imp = JSON.parse(r.result);
+      if (!imp || typeof imp !== 'object' || (!Array.isArray(imp.tickets) && !Array.isArray(imp.kunden))) {
+        throw new Error('kein gültiges Backup');
+      }
+      if (!confirm('Backup einlesen? Der AKTUELLE Datenbestand (Tickets, Kunden, Sprints, Worklogs …) wird überschrieben.')) return;
+      await store.importAll(imp);
+      await refresh();
+      toast('Backup eingelesen.');
+    } catch (e) { toast('Datei konnte nicht gelesen werden.'); console.error(e); }
+  };
+  r.readAsText(file);
+}
+
+const csvCell = v => {
+  v = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;            // CSV-Formel-Injection entschärfen
+  return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+};
+function ticketsCsv() {
+  const head = ['Nr', 'Typ', 'Titel', 'Status', 'Priorität', 'Zuständig', 'Sprint', 'Kunde', 'Labels', 'Erstellt', 'Aktualisiert'];
+  const sprintName = id => (sprints.find(s => s.id === id) || {}).name || '';
+  const rows = sortByKey(tickets, projMap).map(t => [
+    ticketKey(t, projMap),
+    find(TYP, t.typ).label,
+    t.titel || '',
+    find(STATUS, t.status).label,
+    (PRIO[t.prioritaet] || PRIO.mittel).label,
+    t.zustaendig || '',
+    sprintName(t.sprint_id),
+    (kundeMap[t.kunde_id] || {}).kunde || '',
+    (t.labels || []).join(', '),
+    (t.created_at || '').slice(0, 10),
+    (t.updated_at || '').slice(0, 10),
+  ]);
+  return [head, ...rows].map(r => r.map(csvCell).join(';')).join('\r\n');
+}
+function exportCsv() {
+  download(`tickets-${todayStr()}.csv`, new Blob(['﻿' + ticketsCsv()], { type: 'text/csv;charset=utf-8' }));
+  toast('CSV exportiert.');
+}
+
 async function load() {
   const [tk, projekte, sp, dump] = await Promise.all([
     store.listTickets(), store.listProjekte(), store.listSprints(), store.exportAll(),
@@ -695,6 +760,12 @@ function wire() {
 
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.addEventListener('click', () => showView(b.dataset.view)));
+
+  // Export / Import / CSV (Sidebar-Foot)
+  $('exportBtn').addEventListener('click', backupJson);
+  $('csvBtn').addEventListener('click', exportCsv);
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreJson(f); e.target.value = ''; });
 
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
