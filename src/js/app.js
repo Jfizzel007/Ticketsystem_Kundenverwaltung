@@ -350,6 +350,7 @@ function showView(v) {
   $('view-backlog').style.display = v === 'backlog' ? '' : 'none';
   $('view-reports').style.display = v === 'reports' ? '' : 'none';
   $('view-kunden').style.display = v === 'kunden' ? '' : 'none';
+  $('view-kunde').style.display = 'none';   // Kunden-Detailseite: nur via Karten-Klick (kunden.js)
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === v));
   renderActive();

@@ -2,10 +2,11 @@
 // Helfer (esc/fmtD/toast/pill) sind modul-gescopt, kollidieren NICHT mit app.js.
 // DOM-IDs sind k-präfixiert (kstats/ksearch/kfStatus/kcards …), weil die Ticket-App
 // dieselben Namen (cards/search/fStatus/ov …) belegt. Kennt nur die Store-Fassade.
-// M6.2a: Übersicht (Karten/KPIs/Filter/Sort/Kundenmodus). Detail/Modal folgen in 6.2b.
+// M6.2: Übersicht (Karten/KPIs/Filter/Sort/Kundenmodus) + Modal (CRUD) + Detailseite
+// (Stammdaten/inline-Edit, Gesprächsverlauf inkl. Q&A, To-dos).
 
 import * as store from './store/index.js';
-import { STATUS, SW, PROG, PRIO, DEFAULTS, FIELDS, find } from './kundeschema.js';
+import { STATUS, SW, PROG, PRIO, KANAL, DEFAULTS, COLS, FIELDS, find } from './kundeschema.js';
 
 const $ = id => document.getElementById(id);
 
@@ -35,6 +36,13 @@ let kunden = [];
 let privacy = false;          // Kundenmodus: Karten unkenntlich (Blur + Platzhalter)
 let revealedId = null;        // im Kundenmodus aktuell aufgedeckte Karte (immer nur EINE)
 let sortKey = 'nr', sortDir = 1;
+// Detail-Seite (#view-kunde) — State:
+let currentKundeId = null;    // gesetzt, wenn die Kunden-Detailseite offen ist
+let selKanal = 'telefon';     // gewählter Kanal in der Gesprächs-Eingabe
+let editGespraechId = null;   // gerade bearbeiteter Gesprächseintrag (id)
+let editTodoId = null;        // gerade bearbeitetes To-do (id)
+let gMode = 'notiz';          // Gesprächs-Eingabemodus: 'notiz' | 'qa'
+let qaOpenId = null;          // aufgeklappter Q&A-Eintrag (id)
 
 function pill(arr, id) {
   const o = find(arr, id);
@@ -137,9 +145,9 @@ function renderCards() {
 
   el.querySelectorAll('.card').forEach(c => c.onclick = () => {
     const id = c.dataset.id;
-    if (!privacy) { openModal(id); return; }
+    if (!privacy) { openKundeSeite(id); return; }
     if (revealedId === id) {
-      openModal(id);
+      openKundeSeite(id);
     } else if (revealedId) {
       toast('Erst die aufgedeckte Karte mit ✕ verbergen');
     } else {
@@ -156,7 +164,7 @@ function renderCards() {
 }
 
 // --- Kunden-Modal (anlegen/bearbeiten/löschen) -------------------------------
-// Detail-Seite folgt in 6.2b-2; bis dahin öffnet Karten-Klick das Modal (Bearbeiten).
+// Karten-Klick öffnet die Detailseite; „Bearbeiten" dort öffnet dieses Modal.
 const F = id => $('kf_' + id);
 
 function fillSelect(el, arr, sel) {
@@ -204,7 +212,7 @@ async function saveModal() {
   try {
     await store.saveKunde(o);
     closeModal();
-    await renderKunden();
+    await refresh();   // aktive Ansicht (Übersicht ODER offene Detailseite) aktualisieren
     toast(id ? 'Gespeichert' : 'Kunde angelegt');
   } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
   finally { btn.disabled = false; }
@@ -221,7 +229,7 @@ async function deleteModal() {
   if (typed.trim() !== (name || '').trim()) { toast('Name stimmt nicht — Löschen abgebrochen'); return; }
   await store.deleteKunde(id);
   closeModal();
-  await renderKunden();
+  await refresh();   // löscht man den offenen Kunden, fällt refresh→renderKundeSeite auf die Übersicht zurück
   toast('Gelöscht');
 }
 
@@ -257,6 +265,396 @@ function togglePrivacy() {
   $('kstats').classList.toggle('priv-blur', privacy);
   renderCards();
   toast(privacy ? 'Kundenmodus an — Karten unkenntlich' : 'Kundenmodus aus');
+}
+
+// --- Kunden-Detailseite (#view-kunde) ----------------------------------------
+
+const dash = '<span style="color:var(--ink-soft)">–</span>';
+
+// Serialisiert Store-Schreibzugriffe (liest pro Vorgang frisch) → kein Lost-Update.
+let writeChain = Promise.resolve();
+function queueWrite(id, mutate) {
+  const run = writeChain.then(async () => {
+    const k = await store.getKunde(id);
+    if (k) await store.saveKunde(mutate(k));
+  });
+  writeChain = run.catch(() => {});
+  return run;
+}
+
+// Nach einer Mutation: frisch laden + die aktive Kunden-Ansicht neu rendern.
+async function refresh() {
+  await loadKunden();
+  if (currentKundeId && $('view-kunde').style.display !== 'none') renderKundeSeite();
+  else { renderStats(); renderCards(); }
+}
+
+function kanalLink(v) {
+  const s = (v == null ? '' : String(v)).trim();
+  if (!s) return dash;
+  if (s.includes('@')) return `<a class="chlink" href="mailto:${esc(s)}">${esc(s)}</a>`;
+  const tel = s.replace(/[^\d+]/g, '');
+  if (tel.length >= 4) return `<a class="chlink" href="tel:${esc(tel)}">${esc(s)}</a>`;
+  return esc(s);
+}
+function copyField(v) {
+  const s = (v == null ? '' : String(v)).trim();
+  if (!s) return dash;
+  return `<span class="copyval" data-copy="${esc(s)}" title="Klicken zum Kopieren">${esc(s)} <span class="copyic">⧉</span></span>`;
+}
+function fieldVal(k, key) {
+  const c = COLS.find(x => x.k === key);
+  const v = k[key];
+  if (key === 'kanal') return kanalLink(v);
+  if (key === 'lagerort') return copyField(v);
+  if (c && c.pill) return pill(c.pill, v);
+  if (c && c.prio) return prioPill(v);
+  if (c && c.date) return v ? fmtD(v) : dash;
+  return esc(v) || dash;
+}
+
+const STAMM_GROUPS = [
+  ['Status & Einordnung', ['status', 'prio', 'sw', 'importer', 'bpmn']],
+  ['Kontakt',             ['verantwortlich', 'ap', 'kanal', 'land', 'erp']],
+  ['Termine',             ['letzter', 'naechster']],
+];
+const STAMM_LONG = ['lagerort', 'userstory', 'notizen'];
+
+function qaRowHtml(frage = '', antwort = '') {
+  return `<div class="qarow">
+    <span class="qanum"></span>
+    <input class="qafrage" placeholder="Frage …" value="${esc(frage)}">
+    <input class="qaantwort" placeholder="Antwort …" value="${esc(antwort)}">
+    <button class="qadel evbtn" type="button" title="Zeile entfernen">✕</button>
+  </div>`;
+}
+function qaRenumber() {
+  const ed = $('qaeditor');
+  if (ed) ed.querySelectorAll('.qarow .qanum').forEach((el, i) => { el.textContent = (i + 1) + '.'; });
+}
+
+function sortTodos(todos) {
+  return todos.map((t, i) => ({ t, i })).sort((a, b) => {
+    if (!!a.t.erledigt !== !!b.t.erledigt) return a.t.erledigt ? 1 : -1;
+    const fa = a.t.faellig || '', fb = b.t.faellig || '';
+    if (fa && fb && fa !== fb) return fa.localeCompare(fb);
+    if (!!fa !== !!fb) return fa ? -1 : 1;
+    return a.i - b.i;
+  }).map(x => x.t);
+}
+
+// Inline-Bearbeitung eines Stammdaten-Felds (typgerechter Editor, Enter/Blur speichert, Esc bricht ab).
+function startFieldEdit(fld, key) {
+  const k = kunden.find(x => x.id === currentKundeId);
+  if (!k) return;
+  const kv = fld.querySelector('.kv');
+  if (!kv || kv.querySelector('.kfin')) return;
+  const c = COLS.find(x => x.k === key);
+  const cur = k[key] ?? '';
+  let editor;
+  if (c && c.pill) {
+    editor = document.createElement('select');
+    editor.innerHTML = c.pill.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('');
+    editor.value = cur || DEFAULTS[key] || c.pill[0].id;
+  } else if (c && c.prio) {
+    editor = document.createElement('select');
+    editor.innerHTML = Object.entries(PRIO).map(([id, o]) => `<option value="${esc(id)}">${esc(o.label)}</option>`).join('');
+    editor.value = cur || 'mittel';
+  } else if (c && c.date) {
+    editor = document.createElement('input'); editor.type = 'date'; editor.value = cur || '';
+  } else if (STAMM_LONG.includes(key)) {
+    editor = document.createElement('textarea'); editor.value = cur;
+  } else {
+    editor = document.createElement('input'); editor.type = 'text'; editor.value = cur;
+  }
+  editor.className = 'kfin';
+  kv.innerHTML = '';
+  kv.appendChild(editor);
+  editor.focus();
+  if (editor.select) editor.select();
+
+  let done = false;
+  const cancel = () => { if (done) return; done = true; renderKundeSeite(); };
+  const commit = async () => {
+    if (done) return;
+    const val = editor.value;
+    if ((key === 'naechster' && val && k.letzter && val < k.letzter) ||
+        (key === 'letzter' && val && k.naechster && k.naechster < val)) {
+      editor.classList.add('invalid'); editor.focus();
+      toast('„Nächster Termin" darf nicht vor „Letzter Kontakt" liegen'); return;
+    }
+    done = true;
+    try { await queueWrite(currentKundeId, kk => ({ ...kk, [key]: val })); await refresh(); toast('Gespeichert'); }
+    catch { toast('Speichern fehlgeschlagen'); renderKundeSeite(); }
+  };
+  if (editor.tagName === 'SELECT') {
+    editor.addEventListener('change', commit);
+    editor.addEventListener('blur', cancel);
+    editor.addEventListener('keydown', e => { if (e.key === 'Escape') cancel(); });
+  } else if (editor.tagName === 'TEXTAREA') {
+    editor.addEventListener('blur', commit);
+    editor.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
+    });
+  } else {
+    editor.addEventListener('blur', commit);
+    editor.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+  }
+}
+
+function openKundeSeite(id) {
+  const k = kunden.find(x => x.id === id);
+  if (!k) return;
+  currentKundeId = id;
+  selKanal = 'telefon'; editGespraechId = null; editTodoId = null; gMode = 'notiz'; qaOpenId = null;
+  $('view-kunden').style.display = 'none';
+  $('view-kunde').style.display = '';
+  renderKundeSeite();
+  window.scrollTo(0, 0);
+}
+
+function backToUebersicht() {
+  currentKundeId = null;
+  $('view-kunde').style.display = 'none';
+  $('view-kunden').style.display = '';
+  renderStats();
+  renderCards();
+}
+
+function renderKundeSeite() {
+  const k = kunden.find(x => x.id === currentKundeId);
+  if (!k) { backToUebersicht(); return; }
+  const meta = ['№ ' + esc(k.nr)];
+  if (k.ap) meta.push(esc(k.ap));
+  if (k.land) meta.push(esc(k.land));
+  if (k.erp) meta.push(esc(k.erp));
+  if (k.verantwortlich) meta.push('Verantwortlich: ' + esc(k.verantwortlich));
+  const chips = KANAL.map(ch => `<button class="chip ${selKanal === ch.id ? 'on' : ''}" data-ch="${ch.id}">${ch.icon} ${esc(ch.label)}</button>`).join('');
+
+  const gesprSorted = (k.gespraeche || []).slice().sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+  const gEditEntry = editGespraechId ? (k.gespraeche || []).find(g => g.id === editGespraechId) : null;
+  const gDatumVal = gEditEntry ? gEditEntry.datum : today();
+  const gTextVal  = (gEditEntry && gMode === 'notiz') ? esc(gEditEntry.text || '') : '';
+  const gBtnLabel = gEditEntry ? 'Änderung speichern' : 'Eintrag speichern';
+  const seedRows = gMode === 'qa'
+    ? ((gEditEntry && gEditEntry.qa && gEditEntry.qa.length) ? gEditEntry.qa : [{}, {}, {}]) : [];
+  const modeToggle = `<div class="gmode">
+    <button class="gmodebtn ${gMode === 'notiz' ? 'on' : ''}" type="button" data-mode="notiz">Notiz</button>
+    <button class="gmodebtn ${gMode === 'qa' ? 'on' : ''}" type="button" data-mode="qa">Frage &amp; Antwort</button>
+  </div>`;
+  const entryBody = gMode === 'qa'
+    ? `<div class="qaeditor" id="qaeditor">${seedRows.map(r => qaRowHtml(r.frage, r.antwort)).join('')}</div>
+       <button class="linktext qaadd" id="qaadd" type="button">+ Frage hinzufügen</button>`
+    : `<div class="chips">${chips}</div>
+       <textarea id="gtext" placeholder="Notiz zum Gespräch …">${gTextVal}</textarea>`;
+
+  const verlaufHtml = gesprSorted.length
+    ? gesprSorted.map(g => {
+        const actBtns = `<span class="evact"><button class="evbtn" data-gedit="${g.id}" title="Bearbeiten">✎</button><button class="evbtn" data-gdel="${g.id}" title="Löschen">🗑</button></span>`;
+        if (g.qa && g.qa.length) {
+          const qa = g.qa, open = qaOpenId === g.id;
+          const head = `<div class="gd">${fmtD(g.datum)} <span class="gch">❓ Frage &amp; Antwort · ${qa.length}</span>${actBtns}</div>`;
+          const body = open
+            ? `<div class="qagrid"><div class="qahd">Frage</div><div class="qahd">Antwort</div>${qa.map((p, i) => `<div class="qacell qf">${i + 1}. ${esc(p.frage)}</div><div class="qacell qa2">${esc(p.antwort) || dash}</div>`).join('')}</div>`
+            : `<div class="qaprev">${qa.slice(0, 3).map((p, i) => `<span class="qachip">${i + 1}. ${esc(p.frage) || '—'}</span>`).join('')}${qa.length > 3 ? `<span class="qachip more">+${qa.length - 3}</span>` : ''}<span class="qaexpand">▸</span></div>`;
+          return `<div class="gev qa ${open ? 'open' : ''}" data-gi="${g.id}"><div class="qatoggle" data-qaopen="${g.id}">${head}${body}</div></div>`;
+        }
+        return `<div class="gev" data-gi="${g.id}">
+          <div class="gd">${fmtD(g.datum)} <span class="gch">${find(KANAL, g.kanal).icon} ${esc(find(KANAL, g.kanal).label)}</span>${actBtns}</div>
+          <div class="gt">${esc(g.text)}</div></div>`;
+      }).join('')
+    : '<div class="kplaceholder">Noch keine Gespräche erfasst.</div>';
+
+  const t0 = today();
+  const todosHtml = (k.todos || []).length
+    ? sortTodos(k.todos).map(t => {
+        if (editTodoId === t.id) {
+          return `<div class="todo editing"><input type="checkbox" disabled ${t.erledigt ? 'checked' : ''}>
+            <input class="tdedit" id="tdedit" value="${esc(t.text)}"><input type="date" class="tdeditdate" id="tdeditdate" value="${esc(t.faellig || '')}" title="Fällig am (optional)"><button class="evbtn" data-tdsave="${t.id}" title="Speichern">✓</button><button class="evbtn" data-tdcancel="1" title="Abbrechen">✕</button></div>`;
+        }
+        const over = t.faellig && t.faellig < t0 && !t.erledigt;
+        const dueBadge = t.faellig ? `<span class="tddue ${over ? 'over' : ''}" title="Fällig am">${over ? '⚠ ' : ''}${fmtD(t.faellig)}</span>` : '';
+        return `<label class="todo ${t.erledigt ? 'done' : ''}"><input type="checkbox" ${t.erledigt ? 'checked' : ''} data-ti="${t.id}"><span>${esc(t.text)}</span>${dueBadge}
+          <span class="evact"><button class="evbtn" data-tdedit="${t.id}" title="Bearbeiten">✎</button><button class="evbtn" data-tddel="${t.id}" title="Löschen">🗑</button></span></label>`;
+      }).join('')
+    : '<div class="kplaceholder">Noch keine Aufgaben.</div>';
+
+  $('view-kunde').innerHTML = `
+    <button class="kback" id="kback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="15 18 9 12 15 6"/></svg>Zurück zur Übersicht</button>
+    <div class="khead"><h2>${esc(k.kunde) || '—'}</h2>${pill(STATUS, k.status)}</div>
+    <div class="kmeta">${meta.join(' · ')}</div>
+    <div class="kcols">
+      <div>
+        <div class="kbox"><h4>Gesprächsverlauf <span class="cnt">${(k.gespraeche || []).length} Einträge</span></h4>
+          <div class="gentry">
+            ${modeToggle}
+            <input type="date" id="gdatum" value="${esc(gDatumVal)}">
+            ${entryBody}
+            <div class="gactions"><button class="btn" id="gsave">${gBtnLabel}</button>${gEditEntry ? '<button class="linktext" id="gcancel">Abbrechen</button>' : `<span class="ghint">${gMode === 'qa' ? 'Fragen + Antworten als ein Eintrag' : 'wird oben einsortiert'}</span>`}</div>
+          </div>
+          <div class="gtl">${verlaufHtml}</div>
+        </div>
+      </div>
+      <div>
+        <div class="kbox"><h4>Stammdaten <button class="kedit" id="kedit">Bearbeiten</button></h4>${(() => {
+          const grp = STAMM_GROUPS.map(([titel, keys]) => `
+            <div class="ksub">${esc(titel)}</div>
+            <div class="kdgrid">${keys.map(key => {
+              const c = COLS.find(x => x.k === key);
+              return `<div class="kfld" data-edit="${key}"><div class="kl">${esc(c.l)}</div><div class="kv">${fieldVal(k, key)}</div><button class="kfedit" type="button" title="Direkt bearbeiten">✎</button></div>`;
+            }).join('')}</div>`).join('');
+          const lang = STAMM_LONG.map(key => {
+            const c = COLS.find(x => x.k === key);
+            return `<div class="kfld full" data-edit="${key}"><div class="kl">${esc(c.l)}</div><div class="kv">${fieldVal(k, key)}</div><button class="kfedit" type="button" title="Direkt bearbeiten">✎</button></div>`;
+          }).join('');
+          return grp + '<div class="kdgrid" style="margin-top:12px">' + lang + '</div>';
+        })()}</div>
+        <div class="kbox"><h4>Aufgaben (To-dos) <span class="cnt">${(k.todos || []).length}</span></h4>
+          <div class="tdlist">${todosHtml}</div>
+          <div class="tdadd"><input id="tdnew" placeholder="Neue Aufgabe …"><input type="date" id="tdnewdate" title="Fällig am (optional)"><button class="btn" id="tdadd">+ Hinzufügen</button></div>
+        </div>
+      </div>
+    </div>`;
+
+  $('kback').onclick = backToUebersicht;
+  $('kedit').onclick = () => openModal(currentKundeId);
+
+  $('view-kunde').querySelectorAll('.kfld[data-edit]').forEach(fld => fld.onclick = e => {
+    if (e.target.closest('a, .copyval')) return;
+    startFieldEdit(fld, fld.dataset.edit);
+  });
+  $('view-kunde').querySelectorAll('.copyval').forEach(el => el.onclick = async () => {
+    try { await navigator.clipboard.writeText(el.dataset.copy); toast('In Zwischenablage kopiert'); }
+    catch { toast('Kopieren nicht möglich'); }
+  });
+  $('view-kunde').querySelectorAll('.chip').forEach(c => c.onclick = () => {
+    selKanal = c.dataset.ch;
+    $('view-kunde').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.ch === selKanal));
+  });
+  $('view-kunde').querySelectorAll('.gmodebtn').forEach(b => b.onclick = () => {
+    if (gMode === b.dataset.mode) return;
+    gMode = b.dataset.mode; editGespraechId = null; renderKundeSeite();
+  });
+  if ($('qaeditor')) {
+    qaRenumber();
+    $('qaadd').onclick = () => {
+      const tmp = document.createElement('div'); tmp.innerHTML = qaRowHtml();
+      const row = tmp.firstElementChild; $('qaeditor').appendChild(row); qaRenumber();
+      row.querySelector('.qafrage').focus();
+    };
+    $('qaeditor').onclick = e => {
+      const del = e.target.closest('.qadel'); if (!del) return;
+      del.closest('.qarow').remove(); qaRenumber();
+    };
+  }
+  $('view-kunde').querySelectorAll('[data-qaopen]').forEach(el => el.onclick = e => {
+    if (e.target.closest('.evbtn')) return;
+    const gid = el.dataset.qaopen; qaOpenId = (qaOpenId === gid) ? null : gid; renderKundeSeite();
+  });
+
+  $('gsave').onclick = async () => {
+    const datum = $('gdatum').value || today();
+    const id = currentKundeId;
+    if (!kunden.find(x => x.id === id)) return;
+    const savedId = editGespraechId;
+    let entry;
+    if (gMode === 'qa') {
+      const rows = [...$('qaeditor').querySelectorAll('.qarow')].map(r => ({
+        frage: r.querySelector('.qafrage').value.trim(),
+        antwort: r.querySelector('.qaantwort').value.trim(),
+      })).filter(r => r.frage || r.antwort);
+      if (!rows.length) { toast('Bitte mindestens eine Frage oder Antwort eingeben'); return; }
+      entry = { datum, kanal: selKanal, qa: rows };
+    } else {
+      const text = $('gtext').value.trim();
+      if (!text) { $('gtext').classList.add('invalid'); $('gtext').focus(); toast('Bitte eine Notiz eingeben'); return; }
+      entry = { datum, kanal: selKanal, text };
+    }
+    $('gsave').disabled = true;
+    try {
+      await queueWrite(id, k => {
+        if (savedId && (k.gespraeche || []).some(g => g.id === savedId)) {
+          return { ...k, gespraeche: k.gespraeche.map(g => g.id === savedId ? { ...entry, id: g.id } : g) };
+        }
+        return { ...k, gespraeche: [...(k.gespraeche || []), entry] };
+      });
+      editGespraechId = null; gMode = 'notiz'; qaOpenId = null;
+      await refresh();
+      toast(savedId ? 'Eintrag aktualisiert' : 'Eintrag gespeichert');
+    } catch { $('gsave').disabled = false; toast('Speichern fehlgeschlagen'); }
+  };
+  if ($('gcancel')) $('gcancel').onclick = () => { editGespraechId = null; gMode = 'notiz'; renderKundeSeite(); };
+
+  $('view-kunde').querySelectorAll('[data-gedit]').forEach(btn => btn.onclick = e => {
+    e.stopPropagation();
+    const gid = btn.dataset.gedit;
+    const kk = kunden.find(x => x.id === currentKundeId);
+    const g = kk && (kk.gespraeche || []).find(x => x.id === gid);
+    editGespraechId = gid;
+    if (g && g.qa && g.qa.length) gMode = 'qa';
+    else { gMode = 'notiz'; selKanal = (g && g.kanal) ? g.kanal : 'telefon'; }
+    renderKundeSeite();
+    if ($('gtext')) $('gtext').focus();
+  });
+  $('view-kunde').querySelectorAll('[data-gdel]').forEach(btn => btn.onclick = async e => {
+    e.stopPropagation();
+    const gid = btn.dataset.gdel;
+    if (!confirm('Diesen Gesprächseintrag löschen?')) return;
+    await queueWrite(currentKundeId, k => ({ ...k, gespraeche: (k.gespraeche || []).filter(g => g.id !== gid) }));
+    if (editGespraechId === gid) { editGespraechId = null; gMode = 'notiz'; }
+    if (qaOpenId === gid) qaOpenId = null;
+    await refresh(); toast('Eintrag gelöscht');
+  });
+
+  $('view-kunde').querySelectorAll('input[data-ti]').forEach(cb => cb.onchange = async () => {
+    const tid = cb.dataset.ti, checked = cb.checked;
+    cb.disabled = true;
+    try { await queueWrite(currentKundeId, k => ({ ...k, todos: (k.todos || []).map(t => t.id === tid ? { ...t, erledigt: checked } : t) })); await refresh(); }
+    catch { cb.disabled = false; toast('Speichern fehlgeschlagen'); }
+  });
+  $('view-kunde').querySelectorAll('[data-tdedit]').forEach(btn => btn.onclick = e => {
+    e.stopPropagation(); e.preventDefault();
+    editTodoId = btn.dataset.tdedit; renderKundeSeite();
+    if ($('tdedit')) $('tdedit').focus();
+  });
+  $('view-kunde').querySelectorAll('[data-tdsave]').forEach(btn => btn.onclick = async e => {
+    e.stopPropagation();
+    const tid = btn.dataset.tdsave, inp = $('tdedit');
+    if (!inp) return;
+    const v = inp.value.trim(); if (!v) { inp.focus(); return; }
+    const faellig = $('tdeditdate') ? $('tdeditdate').value : '';
+    await queueWrite(currentKundeId, k => ({ ...k, todos: (k.todos || []).map(t => t.id === tid ? { ...t, text: v, faellig } : t) }));
+    editTodoId = null; await refresh(); toast('Aufgabe aktualisiert');
+  });
+  $('view-kunde').querySelectorAll('[data-tdcancel]').forEach(btn => btn.onclick = e => {
+    e.stopPropagation(); editTodoId = null; renderKundeSeite();
+  });
+  if ($('tdedit')) $('tdedit').onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); const b = $('view-kunde').querySelector('[data-tdsave]'); if (b) b.click(); }
+    else if (e.key === 'Escape') { editTodoId = null; renderKundeSeite(); }
+  };
+  $('view-kunde').querySelectorAll('[data-tddel]').forEach(btn => btn.onclick = async e => {
+    e.stopPropagation(); e.preventDefault();
+    const tid = btn.dataset.tddel;
+    if (!confirm('Diese Aufgabe löschen?')) return;
+    await queueWrite(currentKundeId, k => ({ ...k, todos: (k.todos || []).filter(t => t.id !== tid) }));
+    if (editTodoId === tid) editTodoId = null;
+    await refresh(); toast('Aufgabe gelöscht');
+  });
+  $('tdnew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('tdadd').click(); } };
+  $('tdadd').onclick = async () => {
+    const text = $('tdnew').value.trim();
+    if (!text) { $('tdnew').classList.add('invalid'); $('tdnew').focus(); toast('Bitte eine Aufgabe eingeben'); return; }
+    const faellig = $('tdnewdate').value || '';
+    if (!kunden.find(x => x.id === currentKundeId)) return;
+    $('tdadd').disabled = true;
+    try { await queueWrite(currentKundeId, k => ({ ...k, todos: [...(k.todos || []), { text, erledigt: false, faellig }] })); await refresh(); toast('Aufgabe hinzugefügt'); }
+    catch { $('tdadd').disabled = false; toast('Aufgabe konnte nicht gespeichert werden'); }
+  };
 }
 
 async function loadKunden() {
