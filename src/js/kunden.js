@@ -13,7 +13,7 @@ import { ticketKey } from './ticketfilter.js';
 const $ = id => document.getElementById(id);
 
 function esc(s) {
-  return (s == null ? '' : String(s)).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return (s == null ? '' : String(s)).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function fmtD(d) {
   if (!d) return '';
@@ -21,6 +21,9 @@ function fmtD(d) {
   const [y, m, dd] = d.split('-');
   return `${dd}.${m}.${y.slice(2)}`;
 }
+// Gültiges ISO-Datum (YYYY-MM-DD)? Termin-Kacheln zerlegen das Datum per split('-');
+// ein krummer Import-Wert ergäbe sonst „undefined"-Kacheln (Audit-Befund).
+const isISO = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 // Heute in LOKALER Zeit (kein UTC-Tagesversatz bei Termin-Markierung).
 const today = () => {
   const d = new Date();
@@ -627,8 +630,11 @@ function renderKundeSeite() {
     const kk = kunden.find(x => x.id === currentKundeId);
     const g = kk && (kk.gespraeche || []).find(x => x.id === gid);
     editGespraechId = gid;
+    // Kanal des Eintrags immer übernehmen, sonst überschreibt das Speichern den
+    // ursprünglichen Kanal mit dem zuletzt aktiven Default (Audit-Befund).
+    selKanal = (g && g.kanal) ? g.kanal : 'telefon';
     if (g && g.qa && g.qa.length) gMode = 'qa';
-    else { gMode = 'notiz'; selKanal = (g && g.kanal) ? g.kanal : 'telefon'; }
+    else gMode = 'notiz';
     renderKundeSeite();
     if ($('gtext')) $('gtext').focus();
   });
@@ -700,7 +706,7 @@ export async function renderHeute() {
 
 function renderHeuteBody() {
   const t = today();
-  const mitTermin = kunden.filter(k => k.naechster);
+  const mitTermin = kunden.filter(k => isISO(k.naechster));
   const ueberfaellig = mitTermin.filter(k => k.naechster < t && k.status !== 'live')
     .sort((a, b) => a.naechster.localeCompare(b.naechster));
   const heuteTermine = mitTermin.filter(k => k.naechster === t)
@@ -775,7 +781,7 @@ export async function renderTermine() {
 
 function renderTermineBody() {
   const t = today();
-  const list = kunden.filter(k => k.naechster).sort((a, b) => a.naechster.localeCompare(b.naechster));
+  const list = kunden.filter(k => isISO(k.naechster)).sort((a, b) => a.naechster.localeCompare(b.naechster));
   const el = $('ktermList');
   if (!list.length) {
     el.innerHTML = '<div class="empty"><div class="big">Keine Termine</div><div>Trag bei einem Kunden „Nächster Termin" ein.</div></div>';
@@ -832,6 +838,10 @@ export async function initKunden() {
   $('kprivBtn').onclick = togglePrivacy;
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'p' || e.key === 'P')) {
+      // Bei offenem Modal nicht greifen — sonst rendert das Karten-Grid im Hintergrund
+      // neu, während der Nutzer im Formular tippt (Audit-Befund).
+      const ov = $('ov'), kov = $('kov');
+      if ((ov && ov.classList.contains('show')) || (kov && kov.classList.contains('show'))) return;
       e.preventDefault();
       togglePrivacy();
     }
