@@ -17,6 +17,8 @@
 //   deleteSprint(id)               -> Promise<void>             (M4.2, gibt Tickets frei)
 //   listWorklogs(ticket_id)        -> Promise<Worklog[]>        (M5.1, chronologisch)
 //   addWorklog(ticket_id, w)       -> Promise<Worklog>          (M5.1)
+//   listKunden()/getKunde(id)      -> Kunde[] / Kunde|null      (M6.1, integriertes Kunden-Modul)
+//   saveKunde(k)/deleteKunde(id)   -> Kunde / void              (M6.1; delete löst Ticket-Verknüpfung)
 //   exportAll()                    -> Promise<{…}>              (M1.1)
 //   importAll(data)                -> Promise<void>             (M1.1)
 //
@@ -44,6 +46,10 @@ export {
   listSprints,
   saveSprint,
   deleteSprint,
+  listKunden,
+  getKunde,
+  saveKunde,
+  deleteKunde,
   exportAll,
   importAll,
 } from './localStore.js';

@@ -9,6 +9,7 @@
 // in den jeweiligen Meilensteinen dazu. M1.1 implementiert Projekt- & Ticket-CRUD.
 
 import { DEFAULTS, LIST_FIELDS, STATUS_START, STATUS_DONE } from '../schema.js';
+import { LIST_FIELDS as KUNDE_LIST_FIELDS } from '../kundeschema.js';
 
 const STORE_KEY = 'ticketsystem_v1';
 
@@ -24,6 +25,7 @@ const EMPTY = () => ({
   worklogs: [],       // ab M5
   kommentare: [],     // ab M2.2
   sprints: [],        // ab M4
+  kunden: [],         // integriertes Kunden-Modul — ab M6
 });
 
 function uid() {
@@ -422,10 +424,113 @@ function seedDemoIfFirstStart() {
   wl(t4.id, 3 * 3600, 3, 'Reproduziert + Ursache eingegrenzt');
   wl(t5.id, 1 * 3600, 11, 'Zertifikat installiert & geprüft');
 
+  // Demo-Kunden (integriertes Kunden-Modul). Klar als „(Demo)" markiert, löschbar.
+  const day = n => daysAgo(n).slice(0, 10);
+  data.kunden = [
+    { id: uid(), nr: '1', kunde: 'Mustermann Logistik (Demo)', verantwortlich: 'A. Berger',
+      status: 'umsetzung', ap: 'Frau Schulz', kanal: '+49 30 23125 456', letzter: day(7), naechster: day(-2),
+      sw: 'einrichtung', importer: 'arbeit', bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog',
+      prio: 'hoch', erp: 'SAP', land: 'DE', notizen: 'Demo – jederzeit löschbar.', userstory: 'US-204 Wareneingang',
+      gespraeche: [
+        { id: uid(), datum: day(7), kanal: 'telefon', text: 'Kick-off zur Lagersystem-Anbindung.' },
+        { id: uid(), datum: day(0), kanal: 'teams', text: 'Status-Call: Import-Konfiguration zu 70 % fertig.' },
+      ],
+      todos: [
+        { id: uid(), text: 'Mapping-Dokument einholen', erledigt: true },
+        { id: uid(), text: 'Chargen-Nummern-Logik umsetzen', erledigt: false },
+      ],
+    },
+    { id: uid(), nr: '2', kunde: 'Café Sonnenschein (Demo)', verantwortlich: 'T. Klein',
+      status: 'onboarding', ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(5), naechster: day(-1),
+      sw: 'nicht', importer: 'offen', bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT',
+      notizen: 'Demo – Reservierungstool gewünscht.', userstory: '',
+      gespraeche: [
+        { id: uid(), datum: day(5), kanal: 'email', text: 'Anforderungsanalyse Reservierungstool angefragt.' },
+      ],
+      todos: [
+        { id: uid(), text: 'Onboarding-Workshop terminieren', erledigt: false },
+      ],
+    },
+  ];
+
   write(data);
 }
 
 seedDemoIfFirstStart();
+ensureKundeIds();   // Alt-/Importdaten ohne Eintrags-id einmalig migrieren
+
+// --- Kunden (integriertes Kunden-Modul, M6) ----------------------------------
+
+// Stellt sicher, dass Listen-Felder (gespraeche/todos) Arrays sind UND jeder Eintrag
+// eine stabile `id` hat (id-basiertes Bearbeiten statt fragiler Array-Indizes).
+function normalizeKunde(kunde) {
+  const k = { ...kunde };
+  for (const f of KUNDE_LIST_FIELDS) {
+    if (!Array.isArray(k[f])) k[f] = [];
+    else k[f] = k[f].map(it => (it && it.id) ? it : { ...it, id: uid() });
+  }
+  return k;
+}
+
+function nextKundeNr(kunden) {
+  const max = kunden.reduce((m, k) => Math.max(m, parseInt(k.nr, 10) || 0), 0);
+  return max + 1;
+}
+
+// Einmalige Migration: bestehenden gespraeche/todos eine stabile id geben und
+// persistieren, damit die im UI gemerkte id über Reads/Reloads stabil bleibt.
+function ensureKundeIds() {
+  const data = read();
+  let changed = false;
+  for (const k of data.kunden) {
+    for (const f of KUNDE_LIST_FIELDS) {
+      if (!Array.isArray(k[f])) continue;
+      k[f] = k[f].map(it => {
+        if (it && it.id) return it;
+        changed = true;
+        return { ...it, id: uid() };
+      });
+    }
+  }
+  if (changed) write(data);
+}
+
+export async function listKunden() {
+  return read().kunden.map(normalizeKunde);
+}
+
+export async function getKunde(id) {
+  const k = read().kunden.find(k => k.id === id);
+  return k ? normalizeKunde(k) : null;
+}
+
+// Anlegen ODER aktualisieren — die id entscheidet. (Aufrufer übergibt beim Bearbeiten
+// das vollständige Objekt, sonst gehen Listen-Felder verloren — Lesson save-vollstaendiges-objekt.)
+export async function saveKunde(kunde) {
+  const data = read();
+  if (kunde.id) {
+    const i = data.kunden.findIndex(k => k.id === kunde.id);
+    if (i === -1) throw new Error(`Kunde ${kunde.id} nicht gefunden.`);
+    // nr ist systemvergeben → aus dem Bestand erhalten (analog zu saveTicket).
+    const merged = normalizeKunde({ ...kunde, nr: kunde.nr ?? data.kunden[i].nr });
+    data.kunden[i] = merged;
+    write(data);
+    return merged;
+  }
+  const nr = (kunde.nr === '' || kunde.nr == null) ? String(nextKundeNr(data.kunden)) : kunde.nr;
+  const created = normalizeKunde({ ...kunde, id: uid(), nr });
+  data.kunden.push(created);
+  write(data);
+  return created;
+}
+
+// Löscht den Kunden UND löst Ticket-Verknüpfungen (kunde_id → null).
+export async function deleteKunde(id) {
+  const data = read();
+  data.kunden = data.kunden.filter(k => k.id !== id);
+  for (const t of data.tickets) if (t.kunde_id === id) t.kunde_id = null;
+  write(data);
+}
 
 // --- Backup ------------------------------------------------------------------
 
@@ -433,7 +538,7 @@ seedDemoIfFirstStart();
 // (inkl. Listen-Felder) explizit enthält — auch nie-gespeicherte Alt-Datensätze.
 export async function exportAll() {
   const data = read();
-  return { ...data, tickets: data.tickets.map(normalizeTicket) };
+  return { ...data, tickets: data.tickets.map(normalizeTicket), kunden: data.kunden.map(normalizeKunde) };
 }
 
 export async function importAll(incoming) {
@@ -447,5 +552,6 @@ export async function importAll(incoming) {
   // IDs sicherstellen, damit importierte Sätze über save/delete bearbeitbar bleiben.
   data.projekte = data.projekte.map(p => ({ ...p, id: p.id || uid() }));
   data.tickets  = data.tickets.map(t => normalizeTicket({ ...t, id: t.id || uid() }));
+  data.kunden   = data.kunden.map(k => normalizeKunde({ ...k, id: k.id || uid() }));
   write(data);
 }
