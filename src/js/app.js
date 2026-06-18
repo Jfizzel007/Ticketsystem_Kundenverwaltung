@@ -162,6 +162,7 @@ function cardHtml(t) {
       ${t.faellig ? `<div><div class="cl">Fällig</div><div class="cv">${dueBadge(t)}</div></div>` : ''}
       ${t.betrag != null ? `<div><div class="cl">Betrag</div><div class="cv">${esc(fmtEuro(t.betrag))}</div></div>` : ''}
       ${(t.checkliste || []).length ? `<div><div class="cl">Checkliste</div><div class="cv">${checklistBadge(t)}</div></div>` : ''}
+      ${(t.fotos || []).length ? `<div><div class="cl">Fotos</div><div class="cv">${fotoBadge(t)}</div></div>` : ''}
       ${t.team_id && teamMap[t.team_id] ? `<div><div class="cl">Gruppe</div><div class="cv">${esc(teamMap[t.team_id].name)}${t.kategorie ? ' · ' + esc(t.kategorie) : ''}</div></div>` : ''}
       ${t.kunde_id && kundeMap[t.kunde_id] ? `<div class="cfull"><div class="cl">Kunde</div><div class="cv">${esc(kundeMap[t.kunde_id].kunde)}</div></div>` : ''}
       <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
@@ -214,7 +215,9 @@ function boardCardHtml(t) {
   const ty = find(TYP, t.typ);
   const pr = PRIO[t.prioritaet] || PRIO.mittel;
   const labels = (t.labels || []).map(labelTag).join(' ');
+  const cover = (t.fotos || []).length ? `<div class="bcard-cover"><img src="${t.fotos[0].data}" alt=""></div>` : '';
   return `<div class="bcard" data-id="${esc(t.id)}">
+    ${cover}
     <div class="bcard-top">
       <span style="color:${ty.color}" title="${esc(ty.label)}">${esc(ty.icon)}</span>
       <span class="cv mono">${esc(ticketKey(t, projMap))}</span>
@@ -223,7 +226,7 @@ function boardCardHtml(t) {
     <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
     ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
     <div class="bcard-foot">
-      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
+      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
       ${t.zustaendig ? avatar(t.zustaendig) : ''}
     </div>
   </div>`;
@@ -612,6 +615,93 @@ function renderWorklogs(list) {
     </div>`).join('');
 }
 
+// --- Fotos / Anhänge (D.4) ---------------------------------------------------
+
+const FOTOS_MAX_CHARS = 4_500_000;   // grobe lokale Obergrenze (localStorage ~5–10 MB gesamt)
+
+// Bild herunterskalieren (max. Kante) + als JPEG-Data-URL komprimieren → klein genug für localStorage.
+function downscaleImage(file, maxDim = 1024, quality = 0.7) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width >= height && width > maxDim) { height = Math.round(height * maxDim / width); width = maxDim; }
+      else if (height > width && height > maxDim) { width = Math.round(width * maxDim / height); height = maxDim; }
+      const c = document.createElement('canvas');
+      c.width = width; c.height = height;
+      c.getContext('2d').drawImage(img, 0, 0, width, height);
+      resolve(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bild konnte nicht gelesen werden.')); };
+    img.src = url;
+  });
+}
+
+function renderFotos(list) {
+  $('fotosSum').textContent = list.length ? `${list.length} Foto${list.length === 1 ? '' : 's'}` : 'Keine Fotos.';
+  $('fotosGrid').innerHTML = list.map(f =>
+    `<div class="foto">
+      <img class="foto-thumb" src="${f.data}" alt="${esc(f.name || 'Foto')}" data-id="${esc(f.id)}">
+      <button class="foto-del" data-id="${esc(f.id)}" title="Entfernen">✕</button>
+    </div>`).join('');
+}
+
+async function addFotos(files) {
+  if (!currentTicket || !currentTicket.id || !files || !files.length) return;
+  const btn = $('addFotoBtn'); btn.disabled = true;
+  let added = 0;
+  try {
+    for (const f of files) {
+      if (!f.type || !f.type.startsWith('image/')) { toast('Nur Bilddateien.'); continue; }
+      let dataUrl;
+      try { dataUrl = await downscaleImage(f); }
+      catch (e) { toast('Bild konnte nicht verarbeitet werden.'); console.error(e); continue; }
+      const fotos = [...(currentTicket.fotos || []), { id: uiId(), name: f.name || 'Foto', data: dataUrl, at: new Date().toISOString() }];
+      if (JSON.stringify(fotos).length > FOTOS_MAX_CHARS) {
+        toast('Lokales Foto-Limit erreicht — bitte Backup/Phase-2-Backend.');
+        break;
+      }
+      try {
+        currentTicket = await store.saveTicket({ ...currentTicket, fotos });
+        added++;
+      } catch (e) {
+        toast(e && e.code === 'QUOTA' ? 'Speicher voll — Foto nicht gespeichert.' : 'Speichern fehlgeschlagen.');
+        console.error(e);
+        break;
+      }
+    }
+    renderFotos(currentTicket.fotos || []);
+    if (added) { await refresh(); toast(`${added} Foto${added === 1 ? '' : 's'} hinzugefügt.`); }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteFoto(id) {
+  if (!currentTicket || !currentTicket.id) return;
+  try {
+    currentTicket = await store.saveTicket({ ...currentTicket, fotos: (currentTicket.fotos || []).filter(f => f.id !== id) });
+    renderFotos(currentTicket.fotos || []);
+    await refresh();
+  } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+
+function openLightbox(id) {
+  const f = (currentTicket.fotos || []).find(x => x.id === id);
+  if (!f) return;
+  $('fotoLightboxImg').src = f.data;
+  $('fotoLightbox').classList.add('show');
+}
+function closeLightbox() { $('fotoLightbox').classList.remove('show'); $('fotoLightboxImg').src = ''; }
+
+// Foto-Anzahl-Badge für Karten.
+function fotoBadge(t) {
+  const n = (t.fotos || []).length;
+  return n ? `<span class="ckbadge">📎 ${n}</span>` : '';
+}
+
 // --- Checkliste / Subtasks (D.3) ---------------------------------------------
 
 function renderCheckliste(list) {
@@ -679,6 +769,7 @@ async function openDetail(id) {
 
     renderWorklogs(await store.listWorklogs(id));
     renderCheckliste(t.checkliste || []);
+    renderFotos(t.fotos || []);
     $('f_checkitem').value = '';
     $('f_wl_dauer').value = '';
     $('f_wl_dauer').classList.remove('invalid');
@@ -1345,6 +1436,13 @@ function wire() {
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);
   $('addWorklogBtn').addEventListener('click', addWorklogEntry);
+  $('addFotoBtn').addEventListener('click', () => $('f_fotos').click());
+  $('f_fotos').addEventListener('change', e => { addFotos([...e.target.files]); e.target.value = ''; });
+  $('fotosGrid').addEventListener('click', e => {
+    const del = e.target.closest('.foto-del'); if (del) return deleteFoto(del.dataset.id);
+    const thumb = e.target.closest('.foto-thumb'); if (thumb) return openLightbox(thumb.dataset.id);
+  });
+  $('fotoLightbox').addEventListener('click', closeLightbox);
   $('addCheckBtn').addEventListener('click', addCheckItem);
   $('f_checkitem').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCheckItem(); } });
   $('checklisteListe').addEventListener('change', e => { const c = e.target.closest('.ck-toggle'); if (c) toggleCheckItem(c.dataset.id); });
@@ -1354,6 +1452,7 @@ function wire() {
   $('ov').addEventListener('click', e => { if (e.target === $('ov')) closeDetail(); });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if ($('fotoLightbox').classList.contains('show')) { closeLightbox(); return; }
     if ($('ov').classList.contains('show')) closeDetail();
     else if ($('pov').classList.contains('show')) closeProjModal();
     else if ($('perov').classList.contains('show')) closePerModal();

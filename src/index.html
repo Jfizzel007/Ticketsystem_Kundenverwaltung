@@ -253,6 +253,15 @@
           <button class="btn ghost" id="addCheckBtn">+ Hinzufügen</button>
         </div>
 
+        <div class="sect">Fotos / Anhänge</div>
+        <div class="sub" id="fotosSum" style="margin-bottom:6px">—</div>
+        <div id="fotosGrid" class="fotos-grid"></div>
+        <div style="margin:8px 0 16px">
+          <input type="file" id="f_fotos" accept="image/*" multiple hidden>
+          <button class="btn ghost" id="addFotoBtn">📷 Foto hinzufügen</button>
+          <span class="sub" style="margin-left:8px">Wird lokal verkleinert gespeichert (Limit beachten).</span>
+        </div>
+
         <div class="sect">Kommentare</div>
         <div id="kommentarListe"></div>
         <div class="field full"><label>Neuer Kommentar</label><textarea id="f_kommentar" placeholder="Notiz, Frage, Update …"></textarea></div>
@@ -404,6 +413,9 @@
     </div>
   </div>
 </div>
+
+<!-- Foto-Lightbox (Großansicht, Klick schließt) -->
+<div class="lightbox" id="fotoLightbox"><img id="fotoLightboxImg" alt="Foto"></div>
 
 <div class="toast" id="toast"></div>
 

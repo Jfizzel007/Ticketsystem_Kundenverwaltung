@@ -179,6 +179,19 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .ckbadge{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--ink-soft);background:var(--line-soft);border-radius:6px;padding:2px 7px;white-space:nowrap}
 .ckbadge.done{color:var(--green);background:var(--green-soft)}
 
+/* Fotos / Anhänge (D.4) */
+.fotos-grid{display:flex;flex-wrap:wrap;gap:8px}
+.foto{position:relative;width:84px;height:84px;border-radius:9px;overflow:hidden;border:1px solid var(--line)}
+.foto-thumb{width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block}
+.foto-del{position:absolute;top:2px;right:2px;border:none;cursor:pointer;width:20px;height:20px;border-radius:50%;
+  background:rgba(0,0,0,.55);color:#fff;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center}
+.foto-del:hover{background:var(--red)}
+.bcard-cover{margin:-1px -1px 8px;border-radius:9px 9px 0 0;overflow:hidden;max-height:120px}
+.bcard-cover img{width:100%;height:100%;object-fit:cover;display:block;max-height:120px}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:60;display:none;align-items:center;justify-content:center;cursor:zoom-out;padding:30px}
+.lightbox.show{display:flex}
+.lightbox img{max-width:95%;max-height:95%;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+
 /* Checkliste (D.3) */
 .ckrow2{display:flex;align-items:center;gap:9px;padding:5px 2px;border-bottom:1px solid var(--line-soft)}
 .ckrow2 .ck-text{flex:1;font-size:13.5px}

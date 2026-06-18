@@ -57,7 +57,18 @@ function read() {
 }
 
 function write(data) {
-  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  } catch (e) {
+    // localStorage-Limit (~5–10 MB) erreicht — v. a. durch Foto-Anhänge (D.4). Sauber melden
+    // statt still scheitern; der alte Stand bleibt erhalten (setItem ist atomar).
+    if (e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || /quota/i.test(e.message || ''))) {
+      const err = new Error('Speicherlimit erreicht — bitte ein Backup machen und/oder Fotos entfernen. (Foto-Storage ist lokal begrenzt; großzügig erst mit dem Backend in Phase 2.)');
+      err.code = 'QUOTA';
+      throw err;
+    }
+    throw e;
+  }
 }
 
 // Macht einen Ticket-Datensatz vollständig: fehlende Felder bekommen Defaults,
