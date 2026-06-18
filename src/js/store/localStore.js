@@ -8,7 +8,7 @@
 // (moveTicket → M1.2, addWorklog → M5, addKommentar → M2.2, saveSprint → M4) kommen
 // in den jeweiligen Meilensteinen dazu. M1.1 implementiert Projekt- & Ticket-CRUD.
 
-import { DEFAULTS, LIST_FIELDS, STATUS_START, STATUS_DONE } from '../schema.js';
+import { DEFAULTS, LIST_FIELDS, STATUS_START, STATUS_DONE, STATUS_ORDER } from '../schema.js';
 import { LIST_FIELDS as KUNDE_LIST_FIELDS } from '../kundeschema.js';
 
 const STORE_KEY = 'ticketsystem_v1';
@@ -29,7 +29,11 @@ const EMPTY = () => ({
 });
 
 function uid() {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // crypto.randomUUID ist auf localhost (Secure Context) und in Node verfügbar und
+  // praktisch kollisionsfrei. Fallback mit verlängertem Zufallsanteil (8 statt 4 Zeichen),
+  // da 4 Zeichen im selben ms-Fenster real kollidieren (Audit-Befund M5).
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
 function nowIso() {
@@ -60,7 +64,9 @@ function write(data) {
 function normalizeTicket(t) {
   const o = { ...t };
   if (o.typ == null)        o.typ = DEFAULTS.typ;
-  if (o.status == null)     o.status = DEFAULTS.status;
+  // Unbekannter Status (z. B. aus einem Fremd-Import) → auf Default zwingen, damit das
+  // Ticket nicht vom Board „verschwindet" (Board filtert strikt nach STATUS-Spalten; Audit-Befund).
+  if (o.status == null || !STATUS_ORDER.includes(o.status)) o.status = DEFAULTS.status;
   if (o.prioritaet == null) o.prioritaet = DEFAULTS.prioritaet;
   if (o.titel == null)        o.titel = '';
   if (o.beschreibung == null) o.beschreibung = '';
@@ -99,14 +105,10 @@ export async function saveProjekt(p) {
   if (p.id) {
     const i = data.projekte.findIndex(x => x.id === p.id);
     if (i === -1) throw new Error(`Projekt ${p.id} nicht gefunden.`);
+    // Echtes Merge auf dem Bestand (analog saveSprint): ein Teil-Update (z. B. nur
+    // Umbenennen) darf key/beschreibung nicht mit '' überschreiben (Audit-Befund M3).
     // created_at ist systemvergeben & unveränderlich → aus dem Bestand erhalten.
-    const merged = {
-      ...p,
-      key: p.key ?? '',
-      name: p.name ?? '',
-      beschreibung: p.beschreibung ?? '',
-      created_at: p.created_at ?? data.projekte[i].created_at,
-    };
+    const merged = { ...data.projekte[i], ...p, created_at: data.projekte[i].created_at };
     data.projekte[i] = merged;
     write(data);
     return merged;
@@ -133,7 +135,7 @@ export async function listTickets(projekt_id) {
 }
 
 export async function getTicket(id) {
-  const t = read().tickets.find(t => t.id === id);
+  const t = read().tickets.find(t => t && t.id === id);
   return t ? normalizeTicket(t) : null;
 }
 
@@ -146,12 +148,21 @@ export async function saveTicket(t) {
     const i = data.tickets.findIndex(x => x.id === t.id);
     if (i === -1) throw new Error(`Ticket ${t.id} nicht gefunden.`);
     // nr & created_at sind systemvergeben & unveränderlich → aus dem Bestand erhalten,
-    // damit sie auch bei einem unvollständigen Update-Objekt nicht verloren gehen.
+    // damit sie auch bei einem unvollständigen Update-Objekt nicht verloren gehen
+    // (nr-Schutz auch bei leerem String, analog saveKunde — Audit-Befund M2).
+    // Status sowie started_at/completed_at/reihenfolge werden AUSSCHLIESSLICH über
+    // moveTicket gepflegt → hier immer aus dem Bestand erhalten, sonst kann ein
+    // veralteter Detail-Save eine zwischenzeitliche Statusänderung zurücksetzen und
+    // Status/Transition-Log dauerhaft auseinanderlaufen lassen (Audit-Befund C1).
     const prev = data.tickets[i];
     const merged = normalizeTicket({
       ...t,
-      nr: t.nr ?? prev.nr,
+      nr: (t.nr === '' || t.nr == null) ? prev.nr : t.nr,
       created_at: t.created_at ?? prev.created_at,
+      status: prev.status,
+      started_at: prev.started_at,
+      completed_at: prev.completed_at,
+      reihenfolge: prev.reihenfolge,
       updated_at: nowIso(),
     });
     data.tickets[i] = merged;
@@ -224,7 +235,8 @@ export async function moveTicket(id, changes = {}) {
     changed = true;
   }
 
-  if (changes.reihenfolge !== undefined && changes.reihenfolge !== ticket.reihenfolge) {
+  if (changes.reihenfolge !== undefined && Number.isFinite(changes.reihenfolge)
+      && changes.reihenfolge !== ticket.reihenfolge) {
     ticket.reihenfolge = changes.reihenfolge;
     changed = true;
   }
@@ -276,7 +288,9 @@ export async function addWorklog(ticket_id, w = {}) {
     throw new Error(`Ticket ${ticket_id} nicht gefunden.`);
   }
   const sekunden = Math.round(Number(w.sekunden) || 0);
-  if (sekunden <= 0) throw new Error('Dauer muss größer als 0 sein.');
+  // Number.isFinite fängt auch Infinity ab (Math.round(Infinity)===Infinity, und
+  // Infinity<=0 ist false → würde sonst Summen/Reports vergiften, Audit-Befund M1).
+  if (!Number.isFinite(sekunden) || sekunden <= 0) throw new Error('Dauer muss größer als 0 sein.');
   const created = {
     id: uid(),
     ticket_id,
@@ -500,7 +514,7 @@ export async function listKunden() {
 }
 
 export async function getKunde(id) {
-  const k = read().kunden.find(k => k.id === id);
+  const k = read().kunden.find(k => k && k.id === id);
   return k ? normalizeKunde(k) : null;
 }
 
@@ -553,9 +567,18 @@ export async function importAll(incoming) {
   for (const key of Object.keys(EMPTY())) {
     if (Array.isArray(incoming[key])) data[key] = incoming[key];
   }
+  // Kaputte/primitive Elemente (null, Strings …) aus einem Fremd-Backup wegfiltern,
+  // sonst stirbt der GESAMTE Import an einem einzigen Element (Audit-Befund C3).
+  const isObj = x => x && typeof x === 'object';
+  for (const key of Object.keys(EMPTY())) data[key] = data[key].filter(isObj);
   // IDs sicherstellen, damit importierte Sätze über save/delete bearbeitbar bleiben.
   data.projekte = data.projekte.map(p => ({ ...p, id: p.id || uid() }));
   data.tickets  = data.tickets.map(t => normalizeTicket({ ...t, id: t.id || uid() }));
   data.kunden   = data.kunden.map(k => normalizeKunde({ ...k, id: k.id || uid() }));
+  // Tickets ohne nr nachnummerieren (pro Projekt), sonst zeigt ticketKey „X-undefined"
+  // und die Sortierung wird NaN (Audit-Befund M4).
+  for (const t of data.tickets) {
+    if (t.nr == null || t.nr === '') t.nr = nextNr(data.tickets, t.projekt_id ?? null);
+  }
   write(data);
 }
