@@ -155,9 +155,15 @@ export async function saveTicket(t) {
     // veralteter Detail-Save eine zwischenzeitliche Statusänderung zurücksetzen und
     // Status/Transition-Log dauerhaft auseinanderlaufen lassen (Audit-Befund C1).
     const prev = data.tickets[i];
+    // Projektwechsel → neue laufende Nr. im Zielprojekt (Nr. ist pro Projekt eindeutig);
+    // sonst die bestehende Nr. erhalten (auch bei leerem String, Audit-Befund M2).
+    const projChanged = t.projekt_id !== undefined && t.projekt_id !== prev.projekt_id;
+    const nr = projChanged
+      ? nextNr(data.tickets.filter(x => x.id !== t.id), t.projekt_id ?? null)
+      : ((t.nr === '' || t.nr == null) ? prev.nr : t.nr);
     const merged = normalizeTicket({
       ...t,
-      nr: (t.nr === '' || t.nr == null) ? prev.nr : t.nr,
+      nr,
       created_at: t.created_at ?? prev.created_at,
       status: prev.status,
       started_at: prev.started_at,

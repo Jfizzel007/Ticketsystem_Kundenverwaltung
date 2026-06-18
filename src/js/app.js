@@ -374,6 +374,10 @@ function fillSelects(t) {
   $('f_prio').value = t.prioritaet;
   $('f_status').innerHTML = STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
   $('f_status').value = t.status;
+  $('f_projekt').innerHTML = Object.values(projMap)
+    .map(p => `<option value="${esc(p.id)}">${esc(p.key || '?')} · ${esc(p.name) || '(ohne Name)'}</option>`).join('')
+    || '<option value="">— (kein Projekt)</option>';
+  $('f_projekt').value = t.projekt_id || '';
   $('f_sprint').innerHTML = '<option value="">— (Backlog)</option>' +
     sprints.map(sp => `<option value="${esc(sp.id)}">${esc(sp.name) || '(ohne Name)'} · ${esc(sp.status)}</option>`).join('');
   $('f_sprint').value = t.sprint_id || '';
@@ -521,6 +525,7 @@ async function saveDetail() {
       prioritaet: $('f_prio').value,
       zustaendig: $('f_zustaendig').value.trim(),
       labels: $('f_labels').value.split(',').map(s => s.trim()).filter(Boolean),
+      projekt_id: $('f_projekt').value || null,
       sprint_id: $('f_sprint').value || null,
       kunde_id: $('f_kunde').value || null,
     });
@@ -661,6 +666,67 @@ async function removeSprint(id) {
     toast('Löschen fehlgeschlagen.');
     console.error(e);
   }
+}
+
+// --- Projekt-Verwaltung (minimal: anlegen + umbenennen) ----------------------
+
+function renderProjList() {
+  const host = $('projList');
+  const list = Object.values(projMap);
+  host.innerHTML = list.length ? list.map(p => {
+    const count = tickets.filter(t => t.projekt_id === p.id).length;
+    return `<div class="srow">
+      <input class="filter proj-key" data-id="${esc(p.id)}" value="${esc(p.key || '')}" maxlength="8" title="Key" style="max-width:90px">
+      <input class="filter proj-name" data-id="${esc(p.id)}" value="${esc(p.name || '')}" title="Name" style="flex:1">
+      <span class="srow-count">${count} ${count === 1 ? 'Ticket' : 'Tickets'}</span>
+      <button class="btn ghost proj-save" data-id="${esc(p.id)}">Speichern</button>
+    </div>`;
+  }).join('') : '<div class="sub" style="margin-bottom:8px">Noch keine Projekte.</div>';
+}
+
+function openProjModal() {
+  renderProjList();
+  $('pf_key').value = ''; $('pf_name').value = '';
+  $('pf_key').classList.remove('invalid');
+  $('pov').classList.add('show');
+}
+function closeProjModal() { $('pov').classList.remove('show'); }
+
+// Key (Anzeige-Präfix) muss vorhanden & eindeutig sein (case-insensitiv).
+function keyTaken(key, exceptId) {
+  return Object.values(projMap).some(p => p.id !== exceptId && (p.key || '').toLowerCase() === key.toLowerCase());
+}
+
+async function addProject() {
+  const key = $('pf_key').value.trim();
+  const name = $('pf_name').value.trim();
+  if (!key) { $('pf_key').classList.add('invalid'); $('pf_key').focus(); toast('Key darf nicht leer sein.'); return; }
+  if (keyTaken(key, null)) { $('pf_key').classList.add('invalid'); $('pf_key').focus(); toast('Key ist bereits vergeben.'); return; }
+  const btn = $('pf_add'); btn.disabled = true;
+  try {
+    await store.saveProjekt({ key, name });
+    await refresh();
+    renderProjList();
+    $('pf_key').value = ''; $('pf_name').value = ''; $('pf_key').classList.remove('invalid');
+    toast('Projekt angelegt.');
+  } catch (e) { toast('Anlegen fehlgeschlagen.'); console.error(e); }
+  finally { btn.disabled = false; }
+}
+
+async function saveProjectRow(id) {
+  const keyEl = document.querySelector(`.proj-key[data-id="${id}"]`);
+  const nameEl = document.querySelector(`.proj-name[data-id="${id}"]`);
+  if (!keyEl || !nameEl) return;
+  const key = keyEl.value.trim();
+  const name = nameEl.value.trim();
+  if (!key) { keyEl.classList.add('invalid'); keyEl.focus(); toast('Key darf nicht leer sein.'); return; }
+  if (keyTaken(key, id)) { keyEl.classList.add('invalid'); keyEl.focus(); toast('Key ist bereits vergeben.'); return; }
+  try {
+    await store.saveProjekt({ id, key, name });
+    await refresh();
+    renderProjList();
+    toast('Projekt gespeichert.');
+  } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
 }
 
 // --- Laden / Wiring ----------------------------------------------------------
@@ -821,6 +887,15 @@ function wire() {
   $('importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreJson(f); e.target.value = ''; });
 
   $('newTicketBtn').addEventListener('click', openNew);
+  $('manageProjBtn').addEventListener('click', openProjModal);
+  $('pClose').addEventListener('click', closeProjModal);
+  $('pDone').addEventListener('click', closeProjModal);
+  $('pov').addEventListener('click', e => { if (e.target === $('pov')) closeProjModal(); });
+  $('pf_add').addEventListener('click', addProject);
+  $('projList').addEventListener('click', e => {
+    const b = e.target.closest('.proj-save');
+    if (b) saveProjectRow(b.dataset.id);
+  });
   $('mDelete').addEventListener('click', deleteCurrentTicket);
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
@@ -830,7 +905,9 @@ function wire() {
   $('mCancel').addEventListener('click', closeDetail);
   $('ov').addEventListener('click', e => { if (e.target === $('ov')) closeDetail(); });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && $('ov').classList.contains('show')) closeDetail();
+    if (e.key !== 'Escape') return;
+    if ($('ov').classList.contains('show')) closeDetail();
+    else if ($('pov').classList.contains('show')) closeProjModal();
   });
 }
 
