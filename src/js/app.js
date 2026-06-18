@@ -53,6 +53,14 @@ let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs v
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '' };
 const backlogSort = { key: 'prio', dir: 'asc' };
+let projektFilter = '';           // Board/Backlog auf ein Projekt eingrenzen ('' = alle)
+
+// Projekt-Optionen für die Selects (Board/Backlog/Sprint-Form). withAll: „Alle Projekte" voran.
+function projektOptionsHtml(selectedId, withAll) {
+  return (withAll ? `<option value=""${selectedId ? '' : ' selected'}>Alle Projekte</option>` : '') +
+    Object.values(projMap).map(p =>
+      `<option value="${esc(p.id)}"${p.id === selectedId ? ' selected' : ''}>${esc(p.key || '?')} · ${esc(p.name) || '(ohne Name)'}</option>`).join('');
+}
 
 function pill(label, soft, color) {
   return `<span class="pill" style="background:${soft};color:${color}">${esc(label)}</span>`;
@@ -154,13 +162,24 @@ function boardCardHtml(t) {
 }
 
 function renderBoard() {
-  // Board zeigt NUR den aktiven Sprint (Entscheidung M4.2); ohne aktiven Sprint alle Tickets.
-  const act = activeSprint();
-  const boardTickets = act ? tickets.filter(t => t.sprint_id === act.id) : tickets;
+  // Board zeigt den aktiven Sprint (Entscheidung M4.2) — jetzt projektbezogen (A.5):
+  //   Projekt gewählt → aktiver Sprint DIESES Projekts (sonst alle Tickets des Projekts).
+  //   „Alle Projekte" → erster aktiver Sprint global (sonst alle Tickets) = bisheriges Verhalten.
+  $('boardProj').innerHTML = projektOptionsHtml(projektFilter, true);
+  let act, boardTickets, prefix = '';
+  if (projektFilter) {
+    const p = projMap[projektFilter];
+    act = sprints.find(s => s.projekt_id === projektFilter && s.status === 'aktiv') || null;
+    boardTickets = act ? tickets.filter(t => t.sprint_id === act.id) : tickets.filter(t => t.projekt_id === projektFilter);
+    prefix = `${p ? (p.key || p.name || '?') : '?'} · `;
+  } else {
+    act = activeSprint();
+    boardTickets = act ? tickets.filter(t => t.sprint_id === act.id) : tickets;
+  }
   const range = act && (act.start || act.ende) ? ` (${fmtD(act.start)} – ${fmtD(act.ende)})` : '';
-  $('boardSub').textContent = act
+  $('boardSub').textContent = prefix + (act
     ? `Aktiver Sprint: ${act.name || '(ohne Name)'}${range}`
-    : 'Kein aktiver Sprint — alle Tickets';
+    : (projektFilter ? 'Kein aktiver Sprint — alle Tickets des Projekts' : 'Kein aktiver Sprint — alle Tickets'));
 
   $('board').innerHTML = STATUS.map(s => {
     const col = boardTickets
@@ -245,12 +264,16 @@ async function onDrop(evt) {
 // --- Backlog (Tickets ohne Sprint) + Sprint-Verwaltung -----------------------
 
 function renderSprints() {
+  // Sprint-Form: Projekt-Auswahl (Default = aktueller Filter oder erstes Projekt).
+  const sprintDefault = projektFilter || (Object.values(projMap)[0]?.id ?? '');
+  $('sprintProj').innerHTML = projektOptionsHtml(sprintDefault, false);
   const host = $('sprintList');
-  if (!sprints.length) {
+  const shown = projektFilter ? sprints.filter(s => s.projekt_id === projektFilter) : sprints;
+  if (!shown.length) {
     host.innerHTML = '<div class="sub" style="padding:2px 0">Noch keine Sprints — lege einen an, um Tickets zu planen.</div>';
     return;
   }
-  host.innerHTML = sprints.map(sp => {
+  host.innerHTML = shown.map(sp => {
     const count = tickets.filter(t => t.sprint_id === sp.id).length;
     const range = (sp.start || sp.ende) ? `${fmtD(sp.start)} – ${fmtD(sp.ende)}` : '—';
     const opts = ['geplant', 'aktiv', 'abgeschlossen']
@@ -282,9 +305,11 @@ function backlogRowHtml(t) {
 }
 
 function renderBacklog() {
+  $('backlogProj').innerHTML = projektOptionsHtml(projektFilter, true);
   renderSprints();
+  const base = projektFilter ? tickets.filter(t => t.projekt_id === projektFilter) : tickets;
   const items = sortTickets(
-    tickets.filter(t => !t.sprint_id), projMap, backlogSort.key, backlogSort.dir);
+    base.filter(t => !t.sprint_id), projMap, backlogSort.key, backlogSort.dir);
   const host = $('backlogList');
   host.innerHTML = items.length
     ? items.map(backlogRowHtml).join('')
@@ -640,7 +665,7 @@ async function saveNewSprint() {
     toast('Sprint-Name darf nicht leer sein.');
     return;
   }
-  const pid = Object.values(projMap)[0]?.id ?? null;   // MVP: erstes (einziges) Projekt
+  const pid = $('sprintProj').value || Object.values(projMap)[0]?.id || null;   // gewähltes Projekt (A.5)
   const btn = $('sprintSave');
   btn.disabled = true;
   try {
@@ -925,6 +950,8 @@ function wire() {
     const row = e.target.closest('.brow');
     if (row) openDetail(row.dataset.id);
   });
+  $('boardProj').addEventListener('change', e => { projektFilter = e.target.value; renderBoard(); });
+  $('backlogProj').addEventListener('change', e => { projektFilter = e.target.value; renderBacklog(); });
   $('backlogSort').addEventListener('change', e => { backlogSort.key = e.target.value; renderBacklog(); });
   $('backlogDir').addEventListener('click', () => {
     backlogSort.dir = backlogSort.dir === 'asc' ? 'desc' : 'asc';

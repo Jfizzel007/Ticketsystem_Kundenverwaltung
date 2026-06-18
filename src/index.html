@@ -82,6 +82,9 @@
           <div class="sub" id="boardSub">—</div>
         </div>
       </div>
+      <div class="toolbar">
+        <select class="filter" id="boardProj" title="Projekt"></select>
+      </div>
       <div class="board" id="board"></div>
     </section>
 
@@ -92,12 +95,16 @@
           <div class="sub" id="backlogSub">—</div>
         </div>
       </div>
+      <div class="toolbar">
+        <select class="filter" id="backlogProj" title="Projekt"></select>
+      </div>
       <div class="sprintpanel">
         <div class="sprintpanel-head">
           <span class="sect" style="margin:0;border:none;padding:0">Sprints</span>
           <button class="btn ghost" id="newSprintBtn">+ Neuer Sprint</button>
         </div>
         <div class="sprintform" id="sprintForm" style="display:none">
+          <select class="filter" id="sprintProj" title="Projekt"></select>
           <input id="sprintName" placeholder="Sprint-Name">
           <input type="date" id="sprintStart" title="Start">
           <input type="date" id="sprintEnde" title="Ende">
