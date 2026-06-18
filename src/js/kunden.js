@@ -800,6 +800,16 @@ async function loadKunden() {
   projMapK = Object.fromEntries(p.map(x => [x.id, x]));
 }
 
+// Wird von app.js nach einer (Ticket-)Mutation aufgerufen: wenn die Kunden-Detailseite
+// offen ist, frisch laden + neu rendern (z.B. „Verknüpfte Tickets" nach Ticket-Edit, Restore).
+export async function rerenderDetailIfOpen() {
+  if (currentKundeId && $('view-kunde').style.display !== 'none') {
+    await loadKunden();
+    if (kunden.find(x => x.id === currentKundeId)) renderKundeSeite();
+    else backToUebersicht();
+  }
+}
+
 // Wird beim Anzeigen der Kunden-View aufgerufen (frisch laden + rendern).
 export async function renderKunden() {
   try {

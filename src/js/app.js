@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener } from './kunden.js';
+import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
@@ -707,6 +707,7 @@ async function refresh() {
   await load();
   fillFilters();
   renderActive();
+  rerenderDetailIfOpen();   // offene Kunden-Detailseite aktuell halten (Cross-View-Frische)
 }
 
 function wire() {
