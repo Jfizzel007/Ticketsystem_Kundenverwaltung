@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden } from './kunden.js';
+import { initKunden, renderKunden, renderHeute, renderTermine } from './kunden.js';
 import { initThemes } from './theme.js';
 
 const $ = id => document.getElementById(id);
@@ -340,6 +340,8 @@ function renderActive() {
   else if (view === 'backlog') renderBacklog();
   else if (view === 'reports') renderReports();
   else if (view === 'kunden') renderKunden();   // eigenes Modul (kunden.js)
+  else if (view === 'heute') renderHeute();
+  else if (view === 'termine') renderTermine();
   else render();
 }
 
@@ -350,6 +352,8 @@ function showView(v) {
   $('view-backlog').style.display = v === 'backlog' ? '' : 'none';
   $('view-reports').style.display = v === 'reports' ? '' : 'none';
   $('view-kunden').style.display = v === 'kunden' ? '' : 'none';
+  $('view-heute').style.display = v === 'heute' ? '' : 'none';
+  $('view-termine').style.display = v === 'termine' ? '' : 'none';
   $('view-kunde').style.display = 'none';   // Kunden-Detailseite: nur via Karten-Klick (kunden.js)
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === v));

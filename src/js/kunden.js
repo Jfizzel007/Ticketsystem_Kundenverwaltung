@@ -43,6 +43,8 @@ let editGespraechId = null;   // gerade bearbeiteter Gesprächseintrag (id)
 let editTodoId = null;        // gerade bearbeitetes To-do (id)
 let gMode = 'notiz';          // Gesprächs-Eingabemodus: 'notiz' | 'qa'
 let qaOpenId = null;          // aufgeklappter Q&A-Eintrag (id)
+let heuteFragenOpen = new Set();  // im Heute-Cockpit aufgeklappte Fragen-Gruppen (Kunden-ids)
+let detailReturn = 'kunden';      // Ursprungs-View der offenen Detailseite (für „Zurück")
 
 function pill(arr, id) {
   const o = find(arr, id);
@@ -411,7 +413,12 @@ function openKundeSeite(id) {
   if (!k) return;
   currentKundeId = id;
   selKanal = 'telefon'; editGespraechId = null; editTodoId = null; gMode = 'notiz'; qaOpenId = null;
+  // Ursprungs-View merken, damit „Zurück" dorthin führt.
+  detailReturn = $('view-heute').style.display !== 'none' ? 'heute'
+    : $('view-termine').style.display !== 'none' ? 'termine' : 'kunden';
   $('view-kunden').style.display = 'none';
+  $('view-heute').style.display = 'none';
+  $('view-termine').style.display = 'none';
   $('view-kunde').style.display = '';
   renderKundeSeite();
   window.scrollTo(0, 0);
@@ -420,9 +427,12 @@ function openKundeSeite(id) {
 function backToUebersicht() {
   currentKundeId = null;
   $('view-kunde').style.display = 'none';
-  $('view-kunden').style.display = '';
-  renderStats();
-  renderCards();
+  // Zur Ursprungs-View zurück (Heute/Termine/Kunden) + Nav-active konsistent setzen.
+  if (detailReturn === 'heute') { $('view-heute').style.display = ''; renderHeute(); }
+  else if (detailReturn === 'termine') { $('view-termine').style.display = ''; renderTermine(); }
+  else { $('view-kunden').style.display = ''; renderStats(); renderCards(); }
+  document.querySelectorAll('.nav button[data-view]').forEach(b =>
+    b.classList.toggle('active', b.dataset.view === detailReturn));
 }
 
 function renderKundeSeite() {
@@ -655,6 +665,110 @@ function renderKundeSeite() {
     try { await queueWrite(currentKundeId, k => ({ ...k, todos: [...(k.todos || []), { text, erledigt: false, faellig }] })); await refresh(); toast('Aufgabe hinzugefügt'); }
     catch { $('tdadd').disabled = false; toast('Aufgabe konnte nicht gespeichert werden'); }
   };
+}
+
+// --- Heute-Cockpit ----------------------------------------------------------
+
+const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+export async function renderHeute() {
+  try { await loadKunden(); renderHeuteBody(); }
+  catch (e) { toast('Heute-Daten konnten nicht geladen werden.'); console.error(e); }
+}
+
+function renderHeuteBody() {
+  const t = today();
+  const mitTermin = kunden.filter(k => k.naechster);
+  const ueberfaellig = mitTermin.filter(k => k.naechster < t && k.status !== 'live')
+    .sort((a, b) => a.naechster.localeCompare(b.naechster));
+  const heuteTermine = mitTermin.filter(k => k.naechster === t)
+    .sort((a, b) => String(a.kunde).localeCompare(String(b.kunde), 'de'));
+
+  const ueberTodos = [], heuteTodos = [], offeneTodos = [];
+  kunden.forEach(k => (k.todos || []).forEach(td => {
+    if (td.erledigt) return;
+    const it = { k, text: td.text, faellig: td.faellig || '' };
+    if (it.faellig && it.faellig < t) ueberTodos.push(it);
+    else if (it.faellig === t) heuteTodos.push(it);
+    else offeneTodos.push(it);
+  }));
+  ueberTodos.sort((a, b) => a.faellig.localeCompare(b.faellig));
+
+  const fragenProKunde = kunden.map(k => {
+    const alle = (k.gespraeche || []).flatMap(g => (g.qa || []).filter(p => p.frage && p.frage.trim()));
+    const offen = alle.filter(p => !(p.antwort && p.antwort.trim()));
+    return { k, offen, total: alle.length };
+  }).filter(x => x.offen.length).sort((a, b) => b.offen.length - a.offen.length);
+  const offeneFragenGesamt = fragenProKunde.reduce((n, x) => n + x.offen.length, 0);
+
+  const terminRow = (k, over) => {
+    const [, m, d] = k.naechster.split('-');
+    return `<div class="trow ${over ? 'over' : ''}" data-id="${esc(k.id)}">
+      <div class="dt ${over ? 'over' : ''}"><div class="d">${esc(d)}</div><div class="m">${MON[+m - 1]}</div></div>
+      <div class="bd"><div class="ti">${esc(k.kunde || '—')}${over ? ' · überfällig' : ''}</div>
+      <div class="in">${esc(find(STATUS, k.status).label)}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}</div></div>
+    </div>`;
+  };
+  const todoRow = (it, over) => `<div class="ckrow" data-id="${esc(it.k.id)}">
+      <div class="ckbul">○</div>
+      <div class="bd"><div class="ti">${esc(it.text)}</div><div class="in">${esc(it.k.kunde || '—')}${it.faellig ? ' · ' + (over ? '⚠ ' : '') + fmtD(it.faellig) : ''}</div></div>
+    </div>`;
+  const fragenGroup = x => {
+    const open = heuteFragenOpen.has(x.k.id);
+    const head = `<div class="ckqhead" data-ckq="${esc(x.k.id)}"><span class="ckqarrow">${open ? '▾' : '▸'}</span><span class="ckqname">${esc(x.k.kunde || '—')}</span><span class="ckqcount">${x.offen.length}/${x.total} Fragen offen</span></div>`;
+    const body = open ? `<div class="ckqlist">${x.offen.map(p => `<div class="ckqitem" data-id="${esc(x.k.id)}">❓ ${esc(p.frage)}</div>`).join('')}</div>` : '';
+    return `<div class="ckqgroup ${open ? 'open' : ''}">${head}${body}</div>`;
+  };
+  const block = (titel, n, inner, warn) =>
+    `<div class="ckblock"><div class="ckhead ${warn ? 'warn' : ''}">${esc(titel)} <span class="cnt">${n}</span></div><div class="term-list">${inner}</div></div>`;
+
+  const parts = [];
+  if (ueberfaellig.length) parts.push(block('Überfällige Termine', ueberfaellig.length, ueberfaellig.map(k => terminRow(k, true)).join(''), true));
+  if (heuteTermine.length) parts.push(block('Heute fällige Termine', heuteTermine.length, heuteTermine.map(k => terminRow(k, false)).join('')));
+  if (fragenProKunde.length) parts.push(block('Offene Fragen', offeneFragenGesamt, fragenProKunde.map(fragenGroup).join('')));
+  if (ueberTodos.length) parts.push(block('Überfällige Aufgaben', ueberTodos.length, ueberTodos.map(it => todoRow(it, true)).join(''), true));
+  if (heuteTodos.length) parts.push(block('Heute fällige Aufgaben', heuteTodos.length, heuteTodos.map(it => todoRow(it, false)).join('')));
+  if (offeneTodos.length) parts.push(block('Offene Aufgaben (ohne Termin)', offeneTodos.length, offeneTodos.map(it => todoRow(it, false)).join('')));
+
+  const el = $('kheuteBody');
+  if (!parts.length) {
+    el.innerHTML = '<div class="empty"><div class="big">Alles im grünen Bereich 🎉</div><div>Keine überfälligen oder heutigen Termine, keine offenen Aufgaben oder Fragen.</div></div>';
+    return;
+  }
+  el.innerHTML = parts.join('');
+  el.querySelectorAll('[data-id]').forEach(r => r.onclick = () => openKundeSeite(r.dataset.id));
+  el.querySelectorAll('[data-ckq]').forEach(h => h.onclick = () => {
+    const id = h.dataset.ckq;
+    if (heuteFragenOpen.has(id)) heuteFragenOpen.delete(id); else heuteFragenOpen.add(id);
+    renderHeuteBody();
+  });
+}
+
+// --- Termine ----------------------------------------------------------------
+
+export async function renderTermine() {
+  try { await loadKunden(); renderTermineBody(); }
+  catch (e) { toast('Termine konnten nicht geladen werden.'); console.error(e); }
+}
+
+function renderTermineBody() {
+  const t = today();
+  const list = kunden.filter(k => k.naechster).sort((a, b) => a.naechster.localeCompare(b.naechster));
+  const el = $('ktermList');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty"><div class="big">Keine Termine</div><div>Trag bei einem Kunden „Nächster Termin" ein.</div></div>';
+    return;
+  }
+  el.innerHTML = list.map(k => {
+    const [, m, d] = k.naechster.split('-');
+    const over = k.naechster < t && k.status !== 'live';
+    return `<div class="trow ${over ? 'over' : ''}" data-id="${esc(k.id)}">
+      <div class="dt ${over ? 'over' : ''}"><div class="d">${esc(d)}</div><div class="m">${MON[+m - 1]}</div></div>
+      <div class="bd"><div class="ti">${esc(k.kunde || '—')}${over ? ' · überfällig' : ''}</div>
+      <div class="in">${esc(find(STATUS, k.status).label)}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}${k.userstory ? ' · ' + esc(k.userstory) : ''}</div></div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.trow').forEach(r => r.onclick = () => openKundeSeite(r.dataset.id));
 }
 
 async function loadKunden() {
