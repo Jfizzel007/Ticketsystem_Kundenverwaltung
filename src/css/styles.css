@@ -176,6 +176,15 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .due.over{color:var(--red);background:var(--red-soft)}
 .bcard-betrag{font-size:11.5px;font-weight:700;color:var(--ink)}
 .bcard-meta{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ckbadge{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--ink-soft);background:var(--line-soft);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.ckbadge.done{color:var(--green);background:var(--green-soft)}
+
+/* Checkliste (D.3) */
+.ckrow2{display:flex;align-items:center;gap:9px;padding:5px 2px;border-bottom:1px solid var(--line-soft)}
+.ckrow2 .ck-text{flex:1;font-size:13.5px}
+.ckrow2 .ck-text.done{text-decoration:line-through;color:var(--ink-soft)}
+.ckrow2 .ck-del{opacity:.5}
+.ckrow2 .ck-del:hover{opacity:1;color:var(--red)}
 .app.collapsed .curuser label{display:none}
 
 /* Theme-Wähler */

@@ -117,6 +117,18 @@ function dueBadge(t) {
   return `<span class="due${isOverdue(t) ? ' over' : ''}">📅 ${esc(fmtD(t.faellig))}</span>`;
 }
 
+// Stabile ID für UI-erzeugte Listen-Einträge (Checkliste).
+const uiId = () => (typeof crypto !== 'undefined' && crypto.randomUUID)
+  ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+// Checklisten-Fortschritt als Badge „✓ 2/5".
+function checklistBadge(t) {
+  const l = t.checkliste || [];
+  if (!l.length) return '';
+  const done = l.filter(i => i.erledigt).length;
+  return `<span class="ckbadge${done === l.length ? ' done' : ''}">✓ ${done}/${l.length}</span>`;
+}
+
 let toastTimer;
 function toast(msg) {
   const el = $('toast');
@@ -149,6 +161,7 @@ function cardHtml(t) {
       <div><div class="cl">Zuständig</div><div class="cv">${t.zustaendig ? avatar(t.zustaendig) + ' ' + esc(t.zustaendig) : '—'}</div></div>
       ${t.faellig ? `<div><div class="cl">Fällig</div><div class="cv">${dueBadge(t)}</div></div>` : ''}
       ${t.betrag != null ? `<div><div class="cl">Betrag</div><div class="cv">${esc(fmtEuro(t.betrag))}</div></div>` : ''}
+      ${(t.checkliste || []).length ? `<div><div class="cl">Checkliste</div><div class="cv">${checklistBadge(t)}</div></div>` : ''}
       ${t.team_id && teamMap[t.team_id] ? `<div><div class="cl">Gruppe</div><div class="cv">${esc(teamMap[t.team_id].name)}${t.kategorie ? ' · ' + esc(t.kategorie) : ''}</div></div>` : ''}
       ${t.kunde_id && kundeMap[t.kunde_id] ? `<div class="cfull"><div class="cl">Kunde</div><div class="cv">${esc(kundeMap[t.kunde_id].kunde)}</div></div>` : ''}
       <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
@@ -210,7 +223,7 @@ function boardCardHtml(t) {
     <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
     ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
     <div class="bcard-foot">
-      <span class="bcard-meta">${dueBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
+      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
       ${t.zustaendig ? avatar(t.zustaendig) : ''}
     </div>
   </div>`;
@@ -599,6 +612,45 @@ function renderWorklogs(list) {
     </div>`).join('');
 }
 
+// --- Checkliste / Subtasks (D.3) ---------------------------------------------
+
+function renderCheckliste(list) {
+  const done = list.filter(i => i.erledigt).length;
+  $('checklisteSum').textContent = list.length ? `${done}/${list.length} erledigt` : 'Noch keine Schritte.';
+  $('checklisteListe').innerHTML = list.map(i =>
+    `<div class="ckrow2">
+      <input type="checkbox" class="ck-toggle" data-id="${esc(i.id)}"${i.erledigt ? ' checked' : ''}>
+      <span class="ck-text${i.erledigt ? ' done' : ''}">${esc(i.text)}</span>
+      <button class="linktext ck-del" data-id="${esc(i.id)}" title="Entfernen">✕</button>
+    </div>`).join('');
+}
+
+// Checkliste sofort persistieren (wie Trello) — Ticket neu schreiben, Karten-Fortschritt aktualisieren.
+async function persistChecklist(newList) {
+  currentTicket = await store.saveTicket({ ...currentTicket, checkliste: newList });
+  renderCheckliste(currentTicket.checkliste);
+  await refresh();
+}
+async function addCheckItem() {
+  if (!currentTicket || !currentTicket.id) return;
+  const text = $('f_checkitem').value.trim();
+  if (!text) { $('f_checkitem').focus(); return; }
+  $('f_checkitem').value = '';
+  try {
+    await persistChecklist([...(currentTicket.checkliste || []), { id: uiId(), text, erledigt: false }]);
+  } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
+}
+async function toggleCheckItem(id) {
+  try {
+    await persistChecklist((currentTicket.checkliste || []).map(i => i.id === id ? { ...i, erledigt: !i.erledigt } : i));
+  } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
+}
+async function deleteCheckItem(id) {
+  try {
+    await persistChecklist((currentTicket.checkliste || []).filter(i => i.id !== id));
+  } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+
 async function openDetail(id) {
   try {
     const t = await store.getTicket(id);
@@ -626,6 +678,8 @@ async function openDetail(id) {
     $('f_kommentar').classList.remove('invalid');
 
     renderWorklogs(await store.listWorklogs(id));
+    renderCheckliste(t.checkliste || []);
+    $('f_checkitem').value = '';
     $('f_wl_dauer').value = '';
     $('f_wl_dauer').classList.remove('invalid');
     $('f_wl_notiz').value = '';
@@ -1291,6 +1345,10 @@ function wire() {
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);
   $('addWorklogBtn').addEventListener('click', addWorklogEntry);
+  $('addCheckBtn').addEventListener('click', addCheckItem);
+  $('f_checkitem').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCheckItem(); } });
+  $('checklisteListe').addEventListener('change', e => { const c = e.target.closest('.ck-toggle'); if (c) toggleCheckItem(c.dataset.id); });
+  $('checklisteListe').addEventListener('click', e => { const d = e.target.closest('.ck-del'); if (d) deleteCheckItem(d.dataset.id); });
   $('mClose').addEventListener('click', closeDetail);
   $('mCancel').addEventListener('click', closeDetail);
   $('ov').addEventListener('click', e => { if (e.target === $('ov')) closeDetail(); });
