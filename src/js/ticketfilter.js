@@ -1,7 +1,7 @@
 // Reine Such-/Filter-/Sortierlogik — bewusst OHNE DOM-Bezug, damit sie unabhängig
 // (Node) testbar ist und app.js sie nur noch rendert.
 
-import { PRIO, STATUS_ORDER } from './schema.js';
+import { PRIO, STATUS_ORDER, STATUS_DONE } from './schema.js';
 
 // Anzeige-Schlüssel eines Tickets, z. B. „WEB-12" (Projekt-key + laufende nr).
 export function ticketKey(t, projMap) {
@@ -9,14 +9,30 @@ export function ticketKey(t, projMap) {
   return `${p ? p.key : '?'}-${t.nr ?? '?'}`;
 }
 
-// Filtert Tickets nach { q, status, zust, label }. Leere Filterwerte = „alle".
-// Suche (q) ist case-insensitiv über key-nr, Titel, Beschreibung, Zuständig, Labels.
+// Filtert Tickets nach { q, status, zust, label, typ, prio, kunde, sprint, faellig, today }.
+// Leere Filterwerte = „alle". sprint='__none__' = ohne Sprint. faellig ∈ overdue|has|none
+// (overdue braucht f.today = YYYY-MM-DD). Suche (q) ist case-insensitiv über key-nr, Titel,
+// Beschreibung, Zuständig, Labels.
 export function filterTickets(tickets, projMap, f = {}) {
   const q = (f.q || '').trim().toLowerCase();
+  const today = f.today || '';
   return tickets.filter(t => {
     if (f.status && t.status !== f.status) return false;
     if (f.zust && t.zustaendig !== f.zust) return false;
     if (f.label && !(t.labels || []).includes(f.label)) return false;
+    if (f.typ && t.typ !== f.typ) return false;
+    if (f.prio && t.prioritaet !== f.prio) return false;
+    if (f.kunde && t.kunde_id !== f.kunde) return false;
+    if (f.sprint) {
+      if (f.sprint === '__none__') { if (t.sprint_id) return false; }
+      else if (t.sprint_id !== f.sprint) return false;
+    }
+    if (f.faellig) {
+      const has = !!t.faellig;
+      if (f.faellig === 'has' && !has) return false;
+      if (f.faellig === 'none' && has) return false;
+      if (f.faellig === 'overdue' && !(has && today && t.faellig < today && t.status !== STATUS_DONE)) return false;
+    }
     if (q) {
       const hay = [
         ticketKey(t, projMap), t.titel, t.beschreibung, t.zustaendig, ...(t.labels || []),

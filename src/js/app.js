@@ -8,7 +8,7 @@ import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
 import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, setTicketCreator, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
-import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg } from './session.js';
+import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getViews, setViews } from './session.js';
 
 const $ = id => document.getElementById(id);
 
@@ -55,7 +55,10 @@ let teamMap = {};                 // team_id -> Team
 let currentUserId = '';           // „angemeldet als" (lokaler Auth-Platzhalter, session.js)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
-const filter = { q: '', status: '', zust: '', label: '' };
+const filter = { q: '', status: '', zust: '', label: '', typ: '', prio: '', faellig: '', kunde: '', sprint: '' };
+let views = getViews();           // gespeicherte Filter-Ansichten (session.js)
+let bulkMode = false;             // Mehrfachauswahl-Modus (E.3)
+const bulkSel = new Set();        // ausgewählte Ticket-ids im Bulk-Modus
 const backlogSort = { key: 'prio', dir: 'asc' };
 let projektFilter = '';           // Board/Backlog auf ein Projekt eingrenzen ('' = alle)
 let boardTeamFilter = '';         // Board zusätzlich auf eine Gruppe eingrenzen ('' = alle)
@@ -189,7 +192,7 @@ function cardHtml(t) {
 }
 
 function render() {
-  const shown = sortByKey(filterTickets(tickets, projMap, filter), projMap);
+  const shown = sortByKey(filterTickets(tickets, projMap, { ...filter, today: todayStr() }), projMap);
   const host = $('cards');
 
   if (!tickets.length) {
@@ -199,6 +202,8 @@ function render() {
   } else {
     host.innerHTML = shown.map(cardHtml).join('');
   }
+  host.classList.toggle('bulk', bulkMode);
+  if (bulkMode) host.querySelectorAll('.card').forEach(c => c.classList.toggle('selected', bulkSel.has(c.dataset.id)));
 
   $('ticketSub').textContent = shown.length === tickets.length
     ? `${tickets.length} ${tickets.length === 1 ? 'Ticket' : 'Tickets'}`
@@ -219,12 +224,140 @@ function fillFilters() {
   $('fLabel').innerHTML = '<option value="">Alle Labels</option>' +
     labels.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
 
+  $('fTyp').innerHTML = '<option value="">Alle Typen</option>' +
+    TYP.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('');
+  $('fPrio').innerHTML = '<option value="">Alle Prioritäten</option>' +
+    Object.entries(PRIO).sort((a, b) => a[1].rank - b[1].rank)
+      .map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
+  $('fKunde').innerHTML = '<option value="">Alle Kunden</option>' +
+    kunden.map(k => `<option value="${esc(k.id)}">${esc(k.kunde) || '(ohne Name)'}</option>`).join('');
+  $('fSprint').innerHTML = '<option value="">Alle Sprints</option><option value="__none__">Ohne Sprint</option>' +
+    sprints.map(sp => `<option value="${esc(sp.id)}">${esc(sp.name) || '(ohne Name)'}</option>`).join('');
+
   // Aktuelle Filterauswahl wiederherstellen; verschwundene Option → Filter zurücksetzen.
-  for (const [sel, key] of [['fStatus', 'status'], ['fZust', 'zust'], ['fLabel', 'label']]) {
+  for (const [sel, key] of [['fStatus', 'status'], ['fTyp', 'typ'], ['fPrio', 'prio'], ['fZust', 'zust'],
+    ['fLabel', 'label'], ['fKunde', 'kunde'], ['fSprint', 'sprint'], ['fFaellig', 'faellig']]) {
     const el = $(sel);
     el.value = filter[key];
     if (el.value !== filter[key]) { filter[key] = ''; el.value = ''; }
   }
+}
+
+// --- Gespeicherte Ansichten (E.2) --------------------------------------------
+
+const FILTER_KEYS = ['q', 'status', 'zust', 'label', 'typ', 'prio', 'faellig', 'kunde', 'sprint'];
+
+function fillViewSelect(selected) {
+  $('viewSelect').innerHTML = '<option value="">Ansicht …</option>' +
+    views.map(v => `<option value="${esc(v.name)}"${v.name === selected ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
+}
+
+function applyView(name) {
+  const v = views.find(x => x.name === name);
+  if (!v) return;
+  for (const k of FILTER_KEYS) filter[k] = v.filter[k] || '';
+  $('search').value = filter.q;
+  fillFilters();
+  render();
+}
+
+function saveCurrentView() {
+  const name = (prompt('Name der Ansicht:') || '').trim();
+  if (!name) return;
+  const snap = {};
+  for (const k of FILTER_KEYS) snap[k] = filter[k] || '';
+  const i = views.findIndex(v => v.name === name);
+  if (i >= 0) views[i] = { name, filter: snap }; else views.push({ name, filter: snap });
+  setViews(views);
+  fillViewSelect(name);
+  toast('Ansicht gespeichert.');
+}
+
+function deleteCurrentView() {
+  const name = $('viewSelect').value;
+  if (!name) { toast('Keine Ansicht gewählt.'); return; }
+  views = views.filter(v => v.name !== name);
+  setViews(views);
+  fillViewSelect('');
+  toast('Ansicht gelöscht.');
+}
+
+// --- Bulk-Edit / Mehrfachauswahl (E.3) ---------------------------------------
+
+function fillBulkSelects() {
+  $('bulkStatus').innerHTML = '<option value="">Status …</option>' +
+    STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
+  $('bulkPrio').innerHTML = '<option value="">Priorität …</option>' +
+    Object.entries(PRIO).sort((a, b) => a[1].rank - b[1].rank).map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
+  $('bulkSprint').innerHTML = '<option value="">Sprint …</option><option value="__none__">(kein Sprint)</option>' +
+    sprints.map(sp => `<option value="${esc(sp.id)}">${esc(sp.name) || '(ohne Name)'}</option>`).join('');
+}
+function updateBulkBar() { $('bulkCount').textContent = `${bulkSel.size} ausgewählt`; }
+function setBulkMode(on) {
+  bulkMode = on;
+  bulkSel.clear();
+  $('bulkBar').style.display = on ? '' : 'none';
+  $('bulkToggle').classList.toggle('active', on);
+  if (on) { fillBulkSelects(); $('bulkStatus').value = ''; $('bulkPrio').value = ''; $('bulkZust').value = ''; $('bulkSprint').value = ''; }
+  updateBulkBar();
+  render();
+}
+function toggleSelect(id) {
+  if (bulkSel.has(id)) bulkSel.delete(id); else bulkSel.add(id);
+  const card = $('cards').querySelector(`.card[data-id="${id}"]`);
+  if (card) card.classList.toggle('selected', bulkSel.has(id));
+  updateBulkBar();
+}
+async function bulkApply() {
+  const ids = [...bulkSel];
+  if (!ids.length) { toast('Nichts ausgewählt.'); return; }
+  const status = $('bulkStatus').value, prio = $('bulkPrio').value, zust = $('bulkZust').value.trim(), sprint = $('bulkSprint').value;
+  if (!status && !prio && !zust && !sprint) { toast('Keine Änderung gewählt.'); return; }
+  const btn = $('bulkApply'); btn.disabled = true;
+  try {
+    for (const id of ids) {
+      const t = await store.getTicket(id);
+      if (!t) continue;
+      const patch = {};
+      if (prio) patch.prioritaet = prio;
+      if (zust) patch.zustaendig = zust;
+      if (sprint) patch.sprint_id = sprint === '__none__' ? null : sprint;
+      if (Object.keys(patch).length) await store.saveTicket({ ...t, ...patch });
+      if (status) await store.moveTicket(id, { status });   // Statuswechsel IMMER über moveTicket (Transition-Log)
+    }
+    bulkSel.clear();
+    await refresh();
+    updateBulkBar();
+    toast(`${ids.length} Ticket(s) aktualisiert.`);
+  } catch (e) { toast('Sammelaktion fehlgeschlagen.'); console.error(e); }
+  finally { btn.disabled = false; }
+}
+async function bulkDelete() {
+  const ids = [...bulkSel];
+  if (!ids.length) { toast('Nichts ausgewählt.'); return; }
+  if (!confirm(`${ids.length} Ticket(s) wirklich löschen? Kommentare, Worklogs und Verlauf werden mitgelöscht. Das kann nicht rückgängig gemacht werden.`)) return;
+  try {
+    for (const id of ids) await store.deleteTicket(id);
+    bulkSel.clear();
+    await refresh();
+    updateBulkBar();
+    toast(`${ids.length} Ticket(s) gelöscht.`);
+  } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+
+// --- Aktivitätsverlauf am Ticket (E.4) ---------------------------------------
+
+function renderActivity(list) {
+  const host = $('activityListe');
+  if (!list.length) { host.innerHTML = '<div class="sub">Noch keine Statuswechsel.</div>'; return; }
+  host.innerHTML = list.slice().sort((a, b) => (a.at || '').localeCompare(b.at || '')).map(tr => {
+    const von = find(STATUS, tr.von), nach = find(STATUS, tr.nach);
+    return `<div class="actrow">
+      <span class="wl-date">${esc(fmtDate(tr.at))}</span>
+      <span class="wl-note">${pill(von.label, von.soft, von.color)} → ${pill(nach.label, nach.soft, nach.color)}</span>
+      <span class="cv" style="color:var(--ink-soft)">${esc(tr.by || '')}</span>
+    </div>`;
+  }).join('');
 }
 
 // --- Board (Kanban) ----------------------------------------------------------
@@ -790,6 +923,7 @@ async function openDetail(id) {
     renderWorklogs(await store.listWorklogs(id));
     renderCheckliste(t.checkliste || []);
     renderFotos(t.fotos || []);
+    renderActivity(transitions.filter(x => x.ticket_id === id));
     $('f_checkitem').value = '';
     $('f_wl_dauer').value = '';
     $('f_wl_dauer').classList.remove('invalid');
@@ -1359,12 +1493,30 @@ async function refresh() {
 function wire() {
   $('search').addEventListener('input',  e => { filter.q = e.target.value; render(); });
   $('fStatus').addEventListener('change', e => { filter.status = e.target.value; render(); });
+  $('fTyp').addEventListener('change',    e => { filter.typ = e.target.value; render(); });
+  $('fPrio').addEventListener('change',   e => { filter.prio = e.target.value; render(); });
   $('fZust').addEventListener('change',   e => { filter.zust = e.target.value; render(); });
   $('fLabel').addEventListener('change',  e => { filter.label = e.target.value; render(); });
+  $('fKunde').addEventListener('change',  e => { filter.kunde = e.target.value; render(); });
+  $('fSprint').addEventListener('change', e => { filter.sprint = e.target.value; render(); });
+  $('fFaellig').addEventListener('change', e => { filter.faellig = e.target.value; render(); });
+
+  // Gespeicherte Ansichten (E.2)
+  $('viewSelect').addEventListener('change', e => { if (e.target.value) applyView(e.target.value); });
+  $('viewSave').addEventListener('click', saveCurrentView);
+  $('viewDelete').addEventListener('click', deleteCurrentView);
+
+  // Bulk-Edit (E.3)
+  $('bulkToggle').addEventListener('click', () => setBulkMode(!bulkMode));
+  $('bulkApply').addEventListener('click', bulkApply);
+  $('bulkDelete').addEventListener('click', bulkDelete);
+  $('bulkCancel').addEventListener('click', () => setBulkMode(false));
 
   $('cards').addEventListener('click', e => {
     const card = e.target.closest('.card');
-    if (card) openDetail(card.dataset.id);
+    if (!card) return;
+    if (bulkMode) toggleSelect(card.dataset.id);   // im Auswahl-Modus: selektieren statt öffnen
+    else openDetail(card.dataset.id);
   });
 
   $('board').addEventListener('click', e => {
@@ -1489,6 +1641,7 @@ async function init() {
   setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
   fillFilters();
   fillCurrentUserSelect();
+  fillViewSelect('');
   wire();
   showView('tickets');
 }

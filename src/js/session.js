@@ -27,3 +27,14 @@ export function setBoardBg(v) {
     else localStorage.removeItem(BOARD_BG_KEY);
   } catch { /* ohne Persistenz */ }
 }
+
+// Gespeicherte Filter-/Such-Ansichten (Liste [{name, filter}]). UI-Präferenz, eigener Key.
+const VIEWS_KEY = 'werkbank_views';
+export function getViews() {
+  try { const v = JSON.parse(localStorage.getItem(VIEWS_KEY)); return Array.isArray(v) ? v : []; }
+  catch { return []; }
+}
+export function setViews(list) {
+  try { localStorage.setItem(VIEWS_KEY, JSON.stringify(Array.isArray(list) ? list : [])); }
+  catch { /* ohne Persistenz */ }
+}

@@ -73,8 +73,34 @@
           <input id="search" placeholder="Suche über Nr., Titel, Beschreibung, Labels, Zuständig …">
         </div>
         <select class="filter" id="fStatus"><option value="">Alle Status</option></select>
+        <select class="filter" id="fTyp"><option value="">Alle Typen</option></select>
+        <select class="filter" id="fPrio"><option value="">Alle Prioritäten</option></select>
         <select class="filter" id="fZust"><option value="">Alle Zuständigen</option></select>
         <select class="filter" id="fLabel"><option value="">Alle Labels</option></select>
+        <select class="filter" id="fKunde"><option value="">Alle Kunden</option></select>
+        <select class="filter" id="fSprint"><option value="">Alle Sprints</option></select>
+        <select class="filter" id="fFaellig">
+          <option value="">Fälligkeit: alle</option>
+          <option value="overdue">Überfällig</option>
+          <option value="has">Mit Termin</option>
+          <option value="none">Ohne Termin</option>
+        </select>
+        <select class="filter" id="viewSelect" title="Gespeicherte Ansicht"><option value="">Ansicht …</option></select>
+        <button class="sortdir" id="viewSave" type="button" title="Aktuelle Ansicht speichern">★</button>
+        <button class="sortdir" id="viewDelete" type="button" title="Gewählte Ansicht löschen">🗑</button>
+        <button class="sortdir" id="bulkToggle" type="button" title="Mehrfachauswahl ein/aus">☑</button>
+      </div>
+
+      <!-- Bulk-Edit-Leiste (E.3): erscheint im Auswahl-Modus -->
+      <div class="bulkbar" id="bulkBar" style="display:none">
+        <span id="bulkCount">0 ausgewählt</span>
+        <select class="filter" id="bulkStatus"><option value="">Status …</option></select>
+        <select class="filter" id="bulkPrio"><option value="">Priorität …</option></select>
+        <input id="bulkZust" list="zustaendigList" placeholder="Zuständig …" style="max-width:160px">
+        <select class="filter" id="bulkSprint"><option value="">Sprint …</option></select>
+        <button class="btn" id="bulkApply" type="button">Anwenden</button>
+        <button class="linktext" id="bulkDelete" type="button">Löschen</button>
+        <button class="btn ghost" id="bulkCancel" type="button">Fertig</button>
       </div>
 
       <div class="cards" id="cards"></div>
@@ -274,6 +300,9 @@
         <div id="kommentarListe"></div>
         <div class="field full"><label>Neuer Kommentar</label><textarea id="f_kommentar" placeholder="Notiz, Frage, Update …"></textarea></div>
         <div style="margin-bottom:16px"><button class="btn ghost" id="addKommentarBtn">Kommentar hinzufügen</button></div>
+
+        <div class="sect">Verlauf</div>
+        <div id="activityListe" style="margin-bottom:8px"></div>
       </div>
     </div>
     <div class="mfoot">
