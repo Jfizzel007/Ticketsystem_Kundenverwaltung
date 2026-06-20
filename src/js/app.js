@@ -707,11 +707,89 @@ function renderReports() {
     : '<div class="sub">Noch keine erledigten Tickets.</div>';
 }
 
+// --- Kalender-Ansicht (G.3) --------------------------------------------------
+
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const _kalNow = new Date();
+let kalY = _kalNow.getFullYear(), kalM = _kalNow.getMonth();
+
+function renderKalender() {
+  $('kalTitle').textContent = `${MONATE[kalM]} ${kalY}`;
+  const byDay = {};
+  tickets.forEach(t => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.faellig || '')) return;
+    const [y, m, d] = t.faellig.split('-').map(Number);
+    if (y === kalY && m - 1 === kalM) (byDay[d] = byDay[d] || []).push(t);
+  });
+  const first = new Date(kalY, kalM, 1);
+  const lead = (first.getDay() + 6) % 7;                 // Woche montagsbasiert
+  const daysInMonth = new Date(kalY, kalM + 1, 0).getDate();
+  const todayS = todayStr();
+  let cells = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(w => `<div class="kalwd">${w}</div>`).join('');
+  for (let i = 0; i < lead; i++) cells += '<div class="kalcell empty"></div>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = `${kalY}-${String(kalM + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const chips = (byDay[d] || []).map(t =>
+      `<div class="kalchip${isOverdue(t) ? ' over' : ''}" data-id="${esc(t.id)}" title="${esc(ticketKey(t, projMap))} · ${esc(t.titel || '')}">${esc(ticketKey(t, projMap))} ${esc((t.titel || '').slice(0, 16))}</div>`).join('');
+    cells += `<div class="kalcell${ds === todayS ? ' today' : ''}"><div class="kaldate">${d}</div>${chips}</div>`;
+  }
+  $('kalGrid').innerHTML = cells;
+  const cnt = Object.values(byDay).reduce((s, a) => s + a.length, 0);
+  $('kalSub').textContent = `${cnt} ${cnt === 1 ? 'Ticket' : 'Tickets'} mit Fälligkeit in diesem Monat`;
+}
+function kalShift(delta) {
+  kalM += delta;
+  if (kalM < 0) { kalM = 11; kalY--; } else if (kalM > 11) { kalM = 0; kalY++; }
+  renderKalender();
+}
+
+// --- Command-Palette (G.2) ---------------------------------------------------
+
+let cmdkItems = [], cmdkSel = 0;
+function cmdkActions() {
+  return [
+    { label: 'Neues Ticket', sub: 'Aktion', run: () => openNew() },
+    { label: 'Tickets', sub: 'Ansicht', run: () => showView('tickets') },
+    { label: 'Board', sub: 'Ansicht', run: () => showView('board') },
+    { label: 'Backlog', sub: 'Ansicht', run: () => showView('backlog') },
+    { label: 'Reports', sub: 'Ansicht', run: () => showView('reports') },
+    { label: 'Kalender', sub: 'Ansicht', run: () => showView('kalender') },
+    { label: 'Kunden', sub: 'Ansicht', run: () => showView('kunden') },
+    { label: 'Heute', sub: 'Ansicht', run: () => showView('heute') },
+    { label: 'Termine', sub: 'Ansicht', run: () => showView('termine') },
+    { label: 'Personen verwalten', sub: 'Aktion', run: openPerModal },
+    { label: 'Teams verwalten', sub: 'Aktion', run: openTeamModal },
+    { label: 'Projekte verwalten', sub: 'Aktion', run: openProjModal },
+    { label: 'Vorlagen', sub: 'Aktion', run: openVorlagenModal },
+  ];
+}
+function buildCmdk(q) {
+  const s = q.trim().toLowerCase();
+  const acts = cmdkActions().filter(a => !s || a.label.toLowerCase().includes(s));
+  const tks = (s ? tickets.filter(t => `${ticketKey(t, projMap)} ${t.titel || ''}`.toLowerCase().includes(s)) : tickets.slice(0, 5))
+    .slice(0, 8).map(t => ({ label: `${ticketKey(t, projMap)} · ${t.titel || '—'}`, sub: 'Ticket', run: () => openDetail(t.id) }));
+  return [...acts, ...tks];
+}
+function renderCmdk() {
+  $('cmdkList').innerHTML = cmdkItems.length
+    ? cmdkItems.map((it, i) => `<div class="cmdk-item${i === cmdkSel ? ' sel' : ''}" data-i="${i}"><span>${esc(it.label)}</span><span class="cmdk-sub">${esc(it.sub)}</span></div>`).join('')
+    : '<div class="cmdk-item">Keine Treffer</div>';
+}
+function openCmdk() {
+  $('cmdkInput').value = '';
+  cmdkItems = buildCmdk(''); cmdkSel = 0; renderCmdk();
+  $('cmdk').classList.add('show');
+  $('cmdkInput').focus();
+}
+function closeCmdk() { $('cmdk').classList.remove('show'); }
+function runCmdk(i) { const it = cmdkItems[i]; if (!it) return; closeCmdk(); it.run(); }
+
 // Aktive Ansicht rendern.
 function renderActive() {
   if (view === 'board') renderBoard();
   else if (view === 'backlog') renderBacklog();
   else if (view === 'reports') renderReports();
+  else if (view === 'kalender') renderKalender();
   else if (view === 'kunden') renderKunden();   // eigenes Modul (kunden.js)
   else if (view === 'heute') renderHeute();
   else if (view === 'termine') renderTermine();
@@ -724,6 +802,7 @@ function showView(v) {
   $('view-board').style.display = v === 'board' ? '' : 'none';
   $('view-backlog').style.display = v === 'backlog' ? '' : 'none';
   $('view-reports').style.display = v === 'reports' ? '' : 'none';
+  $('view-kalender').style.display = v === 'kalender' ? '' : 'none';
   $('view-kunden').style.display = v === 'kunden' ? '' : 'none';
   $('view-heute').style.display = v === 'heute' ? '' : 'none';
   $('view-termine').style.display = v === 'termine' ? '' : 'none';
@@ -1736,6 +1815,22 @@ function wire() {
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.addEventListener('click', () => showView(b.dataset.view)));
 
+  // Kalender (G.3)
+  $('kalPrev').addEventListener('click', () => kalShift(-1));
+  $('kalNext').addEventListener('click', () => kalShift(1));
+  $('kalToday').addEventListener('click', () => { kalY = new Date().getFullYear(); kalM = new Date().getMonth(); renderKalender(); });
+  $('kalGrid').addEventListener('click', e => { const c = e.target.closest('.kalchip'); if (c) openDetail(c.dataset.id); });
+
+  // Command-Palette (G.2)
+  $('cmdkInput').addEventListener('input', e => { cmdkItems = buildCmdk(e.target.value); cmdkSel = 0; renderCmdk(); });
+  $('cmdkInput').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); cmdkSel = Math.min(cmdkSel + 1, cmdkItems.length - 1); renderCmdk(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); cmdkSel = Math.max(cmdkSel - 1, 0); renderCmdk(); }
+    else if (e.key === 'Enter') { e.preventDefault(); runCmdk(cmdkSel); }
+  });
+  $('cmdkList').addEventListener('click', e => { const it = e.target.closest('.cmdk-item'); if (it && it.dataset.i != null) runCmdk(+it.dataset.i); });
+  $('cmdk').addEventListener('click', e => { if (e.target === $('cmdk')) closeCmdk(); });
+
   // Export / Import / CSV (Sidebar-Foot)
   $('exportBtn').addEventListener('click', backupJson);
   $('csvBtn').addEventListener('click', exportCsv);
@@ -1807,7 +1902,9 @@ function wire() {
   $('mCancel').addEventListener('click', closeDetail);
   $('ov').addEventListener('click', e => { if (e.target === $('ov')) closeDetail(); });
   document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openCmdk(); return; }
     if (e.key !== 'Escape') return;
+    if ($('cmdk').classList.contains('show')) { closeCmdk(); return; }
     if ($('fotoLightbox').classList.contains('show')) { closeLightbox(); return; }
     if ($('ov').classList.contains('show')) closeDetail();
     else if ($('pov').classList.contains('show')) closeProjModal();
