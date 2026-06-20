@@ -2,7 +2,7 @@
 # (with timeout + clean shutdown), parses the result and cleans up.
 # Usage:  powershell -ExecutionPolicy Bypass -File tests\e2e\run-e2e.ps1
 # (ASCII-only on purpose: Windows PowerShell 5.1 reads .ps1 as ANSI.)
-param([int]$Port = 8771, [int]$Budget = 45000, [int]$TimeoutSec = 90)
+param([int]$Port = 8771, [int]$Budget = 45000, [int]$TimeoutSec = 240)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # tests/e2e -> repo root
@@ -21,18 +21,29 @@ if (-not $py) { Write-Error 'Python not found (needed for the local test server)
 $prof = Join-Path $env:TEMP ("e2e_edge_" + [System.Guid]::NewGuid().ToString('N'))
 $out = New-TemporaryFile
 $server = $null; $ep = $null
+# Snapshot existing Edge PIDs so we only kill the ones THIS run spawns (spares your browser).
+$preEdge = @(Get-Process msedge -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
 try {
   $server = Start-Process -FilePath $py.Source -ArgumentList @('-m', 'http.server', "$Port") -WorkingDirectory $repo -PassThru -WindowStyle Hidden
   Start-Sleep -Seconds 2
   $url = "http://localhost:$Port/src/_e2e.html"
-  $eArgs = @('--headless=new', '--disable-gpu', '--no-sandbox', "--user-data-dir=$prof", "--virtual-time-budget=$Budget", '--dump-dom', $url)
+  $eArgs = @('--headless=new', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox', '--no-first-run',
+    '--disable-extensions', '--disable-background-networking', '--disable-dev-shm-usage',
+    "--user-data-dir=$prof", "--virtual-time-budget=$Budget", '--dump-dom', $url)
   $ep = Start-Process -FilePath $edge -ArgumentList $eArgs -PassThru -RedirectStandardOutput $out.FullName -WindowStyle Hidden
   # headless Edge does not always exit after --dump-dom -> wait with timeout, then kill
   $ep | Wait-Process -Timeout $TimeoutSec -ErrorAction SilentlyContinue
-  if (-not $ep.HasExited) { Stop-Process -Id $ep.Id -Force -ErrorAction SilentlyContinue }
   $dom = Get-Content -Raw -Path $out.FullName
 } finally {
   if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+  # Beendet die von DIESEM Lauf gestarteten Edge-(Kind-)Prozesse via taskkill /T (Prozessbaum);
+  # vorhandene Edge-Fenster (im Snapshot) bleiben unangetastet. Kurze Wiederholung gegen Nachzuegler.
+  for ($i = 0; $i -lt 3; $i++) {
+    $stray = @(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $preEdge -notcontains $_.Id })
+    if (-not $stray) { break }
+    foreach ($p in $stray) { & taskkill /F /T /PID $p.Id 2>$null | Out-Null }
+    Start-Sleep -Milliseconds 400
+  }
   Remove-Item $out.FullName -ErrorAction SilentlyContinue
   Remove-Item (Join-Path $repo 'src\_e2e.html') -ErrorAction SilentlyContinue
   Remove-Item $prof -Recurse -Force -ErrorAction SilentlyContinue
