@@ -107,6 +107,8 @@ function normalizeTicket(t) {
   if (!Array.isArray(o.checkliste)) o.checkliste = [];  // Subtasks {id,text,erledigt} (D.3)
   if (!Array.isArray(o.fotos))      o.fotos = [];       // Foto-Anhänge (data-URLs) (D.4)
   if (o.wiederkehr == null)         o.wiederkehr = '';  // '' | woechentlich | monatlich | quartalsweise | jaehrlich (F.3)
+  if (!Array.isArray(o.blockiert_von)) o.blockiert_von = [];   // ticket-ids, die dieses Ticket blockieren (G.1)
+  if (o.schaetzung_sek === undefined)  o.schaetzung_sek = null; // Zeitschätzung in Sekunden (G.4)
   if (o.started_at === undefined)   o.started_at = null;
   if (o.completed_at === undefined) o.completed_at = null;
   if (o.updated_at === undefined)   o.updated_at = null;

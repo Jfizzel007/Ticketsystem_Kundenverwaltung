@@ -179,6 +179,19 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .ckbadge{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--ink-soft);background:var(--line-soft);border-radius:6px;padding:2px 7px;white-space:nowrap}
 .ckbadge.done{color:var(--green);background:var(--green-soft)}
 
+/* Markdown (G.5), Soll/Ist-Balken (G.4), Blocker-Chips (G.1) */
+.md code{background:var(--line-soft);border-radius:4px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;font-size:.92em}
+.md a{color:var(--accent);text-decoration:underline}
+.md strong{font-weight:700}
+.estbar{height:8px;border-radius:5px;background:var(--line-soft);overflow:hidden}
+.estbar-fill{height:100%;background:var(--accent);border-radius:5px}
+.estbar-fill.over{background:var(--red)}
+.blockchip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--red-soft);color:var(--red);
+  border-radius:7px;padding:3px 8px}
+.blockchip.done{background:var(--green-soft);color:var(--green)}
+.blockchip .bl-del{border:none;background:none;cursor:pointer;color:inherit;font-size:12px;line-height:1;padding:0;opacity:.7}
+.blockchip .bl-del:hover{opacity:1}
+
 /* Kunden-Timeline (F.1) */
 .ktimeline{display:flex;flex-direction:column}
 .tlrow{display:flex;align-items:baseline;gap:9px;padding:6px 2px;border-bottom:1px solid var(--line-soft);font-size:13px}

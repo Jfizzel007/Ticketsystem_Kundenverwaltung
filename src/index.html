@@ -272,12 +272,25 @@
         <div class="field"><label>Kunde</label><select id="f_kunde"></select></div>
       </div>
       <div class="sub" id="kundeMini" style="margin:-4px 0 4px;display:none"></div>
-      <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es?"></textarea></div>
+      <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es? (Markdown: **fett**, *kursiv*, `code`, - Liste)"></textarea></div>
+
+      <div class="sect">Abhängigkeiten</div>
+      <div class="sub" style="margin-bottom:6px">Blockiert von:</div>
+      <div id="blockerChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
+      <div style="display:flex;gap:8px;margin-bottom:6px">
+        <select id="f_blocker" style="flex:1"></select>
+        <button class="btn ghost" id="addBlockerBtn" type="button">+ Blocker</button>
+      </div>
+      <div class="sub" id="blocksList" style="margin-bottom:16px"></div>
 
       <!-- Zeiterfassung + Kommentare brauchen ein gespeichertes Ticket → beim Anlegen ausgeblendet. -->
       <div id="detailExtras">
         <div id="worklogBlock">
           <div class="sect">Zeiterfassung</div>
+          <div class="grid3" style="margin-bottom:6px">
+            <div class="field"><label>Schätzung (Std.)</label><input id="f_schaetzung" inputmode="decimal" placeholder="z. B. 4"></div>
+          </div>
+          <div id="schaetzBar" style="margin-bottom:8px"></div>
           <div class="sub" id="worklogSum" style="margin-bottom:8px">—</div>
           <div id="worklogListe"></div>
           <div class="grid3">

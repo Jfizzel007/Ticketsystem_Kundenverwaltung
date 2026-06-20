@@ -27,6 +27,22 @@ const todayStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// Mini-Markdown → sicheres HTML (escapt ZUERST, dann begrenzte Formatierung). (G.5)
+function mdToHtml(s) {
+  let h = esc(String(s ?? ''));
+  h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  h = h.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  h = h.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  h = h.replace(/^(\s*)-\s+(.*)$/gm, '$1• $2');   // schlichte Aufzählung
+  return h.replace(/\n/g, '<br>');
+}
+// Eingabe Stunden („1,5") → Sekunden; leer/ungültig → null. (G.4)
+function parseSchaetzung(s) {
+  const v = parseFloat(String(s ?? '').replace(',', '.').trim());
+  return (Number.isFinite(v) && v > 0) ? Math.round(v * 3600) : null;
+}
+
 // Sekunden → „1h 30m" / „45m" / „2h".
 const fmtDur = sek => {
   const m = Math.round((sek || 0) / 60), h = Math.floor(m / 60), mm = m % 60;
@@ -53,6 +69,7 @@ let personen = [];                // Team/Personen (Zuständig-Combobox; Vorstuf
 let teams = [];                   // Gruppen mit Bereichen (Routing/Feintriage)
 let teamMap = {};                 // team_id -> Team
 let vorlagen = [];                // Ticket-Vorlagen (F.2)
+let ticketMap = {};               // ticket_id -> Ticket (für Abhängigkeiten G.1)
 let currentUserId = '';           // „angemeldet als" (lokaler Auth-Platzhalter, session.js)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
@@ -186,6 +203,8 @@ function cardHtml(t) {
       ${(t.checkliste || []).length ? `<div><div class="cl">Checkliste</div><div class="cv">${checklistBadge(t)}</div></div>` : ''}
       ${(t.fotos || []).length ? `<div><div class="cl">Fotos</div><div class="cv">${fotoBadge(t)}</div></div>` : ''}
       ${t.wiederkehr ? `<div><div class="cl">Wiederkehr</div><div class="cv">${recurBadge(t)} ${esc(WIEDERKEHR_LABEL[t.wiederkehr] || t.wiederkehr)}</div></div>` : ''}
+      ${t.schaetzung_sek ? `<div><div class="cl">Schätzung</div><div class="cv">${esc(fmtDur(t.schaetzung_sek))}</div></div>` : ''}
+      ${isBlocked(t) ? `<div><div class="cl">Abhängigkeit</div><div class="cv">${blockBadge(t)}</div></div>` : ''}
       ${t.team_id && teamMap[t.team_id] ? `<div><div class="cl">Gruppe</div><div class="cv">${esc(teamMap[t.team_id].name)}${t.kategorie ? ' · ' + esc(t.kategorie) : ''}</div></div>` : ''}
       ${t.kunde_id && kundeMap[t.kunde_id] ? `<div class="cfull"><div class="cl">Kunde</div><div class="cv">${esc(kundeMap[t.kunde_id].kunde)}</div></div>` : ''}
       <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
@@ -363,6 +382,37 @@ function renderActivity(list) {
   }).join('');
 }
 
+// --- Abhängigkeiten / Blocker (G.1) ------------------------------------------
+
+function renderBlockers() {
+  const t = currentTicket;
+  if (!t) return;
+  const bl = t.blockiert_von || [];
+  $('blockerChips').innerHTML = bl.length ? bl.map(id => {
+    const b = ticketMap[id];
+    const lbl = b ? `${ticketKey(b, projMap)} · ${b.titel || '—'}` : '(gelöscht)';
+    const done = b && b.status === 'erledigt';
+    return `<span class="blockchip${done ? ' done' : ''}">${esc(lbl)}<button class="bl-del" data-id="${esc(id)}" title="Entfernen">✕</button></span>`;
+  }).join('') : '<span class="sub">—</span>';
+  $('f_blocker').innerHTML = '<option value="">Ticket wählen …</option>' +
+    tickets.filter(x => x.id !== t.id && !bl.includes(x.id))
+      .map(x => `<option value="${esc(x.id)}">${esc(ticketKey(x, projMap))} · ${esc(x.titel || '—')}</option>`).join('');
+  const blocks = t.id ? tickets.filter(x => (x.blockiert_von || []).includes(t.id)) : [];
+  $('blocksList').textContent = blocks.length ? 'Blockiert: ' + blocks.map(x => ticketKey(x, projMap)).join(', ') : '';
+}
+function addBlocker() {
+  const id = $('f_blocker').value;
+  if (!id || !currentTicket || id === currentTicket.id) return;
+  if ((currentTicket.blockiert_von || []).includes(id)) return;
+  currentTicket.blockiert_von = [...(currentTicket.blockiert_von || []), id];
+  renderBlockers();
+}
+function removeBlocker(id) {
+  if (!currentTicket) return;
+  currentTicket.blockiert_von = (currentTicket.blockiert_von || []).filter(x => x !== id);
+  renderBlockers();
+}
+
 // --- Board (Kanban) ----------------------------------------------------------
 
 function boardCardHtml(t) {
@@ -380,7 +430,7 @@ function boardCardHtml(t) {
     <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
     ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
     <div class="bcard-foot">
-      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${recurBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
+      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${recurBadge(t)}${blockBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
       ${t.zustaendig ? avatar(t.zustaendig) : ''}
     </div>
   </div>`;
@@ -768,7 +818,7 @@ function renderKommentare(list) {
   host.innerHTML = list.map(k =>
     `<div style="border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px">
       <div style="font-size:11px;color:var(--ink-soft);margin-bottom:4px">${esc(k.by || '')} · ${esc(fmtDate(k.created_at))}</div>
-      <div style="white-space:pre-wrap;font-size:13.5px">${esc(k.text)}</div>
+      <div class="md" style="font-size:13.5px">${mdToHtml(k.text)}</div>
     </div>`).join('');
 }
 
@@ -777,6 +827,15 @@ function renderWorklogs(list) {
   $('worklogSum').textContent = list.length
     ? `Gesamt gebucht: ${fmtDur(sum)} (${list.length} ${list.length === 1 ? 'Buchung' : 'Buchungen'})`
     : 'Noch keine Zeit gebucht.';
+  // Soll/Ist-Balken (G.4): nur wenn eine Schätzung gesetzt ist.
+  const est = currentTicket && currentTicket.schaetzung_sek;
+  const bar = $('schaetzBar');
+  if (est) {
+    const pct = Math.min(100, Math.round(sum / est * 100));
+    const over = sum > est;
+    bar.innerHTML = `<div class="sub" style="margin-bottom:3px">Gebucht ${esc(fmtDur(sum))} / geschätzt ${esc(fmtDur(est))}${over ? ' · über Schätzung' : ''}</div>
+      <div class="estbar"><div class="estbar-fill${over ? ' over' : ''}" style="width:${pct}%"></div></div>`;
+  } else { bar.innerHTML = ''; }
   $('worklogListe').innerHTML = list.map(w =>
     `<div class="wlrow">
       <span class="wl-dur">${esc(fmtDur(w.sekunden))}</span>
@@ -876,6 +935,11 @@ const WIEDERKEHR_LABEL = { woechentlich: 'wöchentlich', monatlich: 'monatlich',
 function recurBadge(t) {
   return t.wiederkehr ? `<span class="ckbadge" title="Wiederkehrend: ${esc(WIEDERKEHR_LABEL[t.wiederkehr] || t.wiederkehr)}">🔁</span>` : '';
 }
+// Blockiert = mindestens ein noch nicht erledigter Blocker (G.1).
+function isBlocked(t) {
+  return (t.blockiert_von || []).some(id => { const b = ticketMap[id]; return b && b.status !== 'erledigt'; });
+}
+function blockBadge(t) { return isBlocked(t) ? '<span class="due over">⛔ blockiert</span>' : ''; }
 
 // --- Checkliste / Subtasks (D.3) ---------------------------------------------
 
@@ -945,6 +1009,8 @@ async function openDetail(id) {
     $('f_kommentar').classList.remove('invalid');
 
     renderWorklogs(await store.listWorklogs(id));
+    $('f_schaetzung').value = t.schaetzung_sek ? String(t.schaetzung_sek / 3600) : '';
+    renderBlockers();
     renderCheckliste(t.checkliste || []);
     renderFotos(t.fotos || []);
     renderActivity(transitions.filter(x => x.ticket_id === id));
@@ -983,7 +1049,9 @@ function openNew(preset = {}) {
   $('f_faellig').value = c.faellig || '';
   $('f_betrag').value = c.betrag != null ? String(c.betrag) : '';
   $('f_wiederkehr').value = c.wiederkehr || '';
+  $('f_schaetzung').value = c.schaetzung_sek ? String(c.schaetzung_sek / 3600) : '';
   fillSelects(c);
+  renderBlockers();
   $('f_status').disabled = true;             // neue Tickets starten im Backlog
   $('mDelete').style.visibility = 'hidden';
   $('mTemplate').style.visibility = 'hidden';
@@ -1051,6 +1119,7 @@ async function saveDetail() {
       faellig: $('f_faellig').value || '',
       betrag: parseBetrag($('f_betrag').value),
       wiederkehr: $('f_wiederkehr').value || '',
+      schaetzung_sek: parseSchaetzung($('f_schaetzung').value),
     });
     closeDetail();
     await refresh();
@@ -1126,6 +1195,12 @@ async function changeStatus(newStatus) {
   if (!currentTicket || newStatus === currentTicket.status) return;
   if (!currentTicket.id) { currentTicket.status = newStatus; return; }  // neues Ticket: nur lokal
   const sel = $('f_status');
+  // Weiche Warnung: erledigen trotz offener Blocker (G.1)
+  if (newStatus === 'erledigt' && isBlocked(currentTicket)
+      && !confirm('Dieses Ticket hat noch offene Blocker. Trotzdem als erledigt markieren?')) {
+    sel.value = currentTicket.status;
+    return;
+  }
   sel.disabled = true;
   try {
     currentTicket = await store.moveTicket(currentTicket.id, { status: newStatus });
@@ -1532,6 +1607,7 @@ async function load() {
   ]);
   projMap = Object.fromEntries(projekte.map(p => [p.id, p]));
   tickets = sortByKey(tk, projMap);
+  ticketMap = Object.fromEntries(tickets.map(t => [t.id, t]));
   sprints = sp;
   transitions = dump.transitions;
   worklogs = dump.worklogs;
@@ -1710,6 +1786,8 @@ function wire() {
     applyTicketMask();
   });
   $('f_kunde').addEventListener('change', e => renderKundeMini(e.target.value));
+  $('addBlockerBtn').addEventListener('click', addBlocker);
+  $('blockerChips').addEventListener('click', e => { const d = e.target.closest('.bl-del'); if (d) removeBlocker(d.dataset.id); });
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);
