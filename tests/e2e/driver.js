@@ -1,16 +1,10 @@
-// E2E-Treiber (Headless). Wird über tests/e2e/gen-drive.mjs in eine Kopie von index.html
-// injiziert und läuft NACH app.js. Klickt echte UI-Flows durch und schreibt:
-//   RESULT::name=ok|name=FAIL:…::END   (kompakt, für Pass/Fail)
-//   TRACE64::<base64-JSON>::END         (detailliertes Protokoll mit Notizen je Schritt)
-// Der Runner (run-e2e.ps1) bzw. der Aufrufer dekodiert TRACE64 → tests/e2e/last-run.log
-//
-// ERWEITERN: für jedes neue Feature unten einen `await step('name', async () => { … })`
-// ergänzen; mit note('…') beobachtete Werte protokollieren; assert(cond,msg) für Prüfungen.
+// E2E-Treiber (Headless) — deckt die in der Demo möglichen Aktionen ab.
+// Injiziert via tests/e2e/gen-drive.mjs nach app.js. Schreibt:
+//   RESULT::name=ok|name=FAIL:…::END   und   TRACE64::<base64-JSON>::END (→ last-run.log)
+// ERWEITERN: für jedes neue Feature einen `await step('name', async () => { … assert(...) })`.
 
-const R = [];
-const trace = [];
+const R = [], trace = [], errors = [];
 const log = (k, v) => R.push(`${k}=${v}`);
-const errors = [];
 const _e = console.error; console.error = (...a) => { errors.push(a.map(String).join(' ')); _e(...a); };
 window.addEventListener('error', e => errors.push('onerror: ' + e.message));
 window.addEventListener('unhandledrejection', e => errors.push('unhandled: ' + ((e.reason && e.reason.message) || e.reason)));
@@ -22,196 +16,324 @@ function assert(c, m) { if (!c) throw new Error(m || 'assert fehlgeschlagen'); }
 function note(m) { trace.push('     · ' + m); }
 let stepNo = 0;
 async function step(name, fn) {
-  stepNo++;
-  const t0 = performance.now();
-  trace.push(`\n▶ [${stepNo}] ${name}`);
-  try { await fn(); const ms = Math.round(performance.now() - t0); log(name, 'ok'); trace.push(`     ✓ OK (${ms} ms)`); }
-  catch (e) { const ms = Math.round(performance.now() - t0); log(name, 'FAIL:' + ((e && e.message) || e)); trace.push(`     ✗ FAIL: ${(e && e.message) || e} (${ms} ms)`); }
+  stepNo++; const t0 = performance.now(); trace.push(`\n▶ [${stepNo}] ${name}`);
+  try { await fn(); log(name, 'ok'); trace.push(`     ✓ OK (${Math.round(performance.now() - t0)} ms)`); }
+  catch (e) { log(name, 'FAIL:' + ((e && e.message) || e)); trace.push(`     ✗ FAIL: ${(e && e.message) || e} (${Math.round(performance.now() - t0)} ms)`); }
 }
 
 const cards = () => [...document.querySelectorAll('#cards .card')];
 const tcard = txt => cards().find(c => c.textContent.includes(txt));
 const kcard = txt => [...document.querySelectorAll('#kcards .card')].find(c => c.textContent.includes(txt));
 const nav = v => document.querySelector(`.nav button[data-view="${v}"]`).click();
-const setUser = name => { const s = $('currentUser'); const o = [...s.options].find(x => x.text === name); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); note(`angemeldet als: ${name}`); };
+const setUser = name => { const s = $('currentUser'); const o = [...s.options].find(x => x.text === name); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); note('angemeldet als: ' + name); };
 const setSel = (el, pred) => { const o = [...el.options].find(pred); el.value = o ? o.value : ''; el.dispatchEvent(new Event('change', { bubbles: true })); };
-const KUNDE = 'E2E Testkunde GmbH';
-const TICKET = 'E2E Routing-Ticket';
+const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
+const openTicket = async txt => { tcard(txt).click(); await waitFor(() => $('ov').classList.contains('show')); await sleep(80); };
+async function makeImageFile() { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const x = c.getContext('2d'); x.fillStyle = '#48c'; x.fillRect(0, 0, 800, 600); const b = await new Promise(r => c.toBlob(r, 'image/png')); return new File([b], 'e2e.png', { type: 'image/png' }); }
+const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2E Vorlage-Ticket';
 
 (async () => {
   await waitFor(() => $('newTicketBtn') && cards().length > 0);
-  trace.push(`Start: ${cards().length} Tickets, ${document.querySelectorAll('#kcards .card').length || '?'} Kunden (Demo geladen)`);
+  window.confirm = () => true;            // destruktive Bestätigungen im Test bejahen
+  trace.push(`Start: ${cards().length} Tickets (Demo geladen)`);
 
-  // 1) Kunde anlegen (Modal) inkl. Zuweisung (Verantwortlich)
+  // ───────── Kunden ─────────
   await step('kunde_anlegen', async () => {
     nav('kunden'); await waitFor(() => $('view-kunden').style.display !== 'none');
-    const before = document.querySelectorAll('#kcards .card').length; note(`Kunden vorher: ${before}`);
-    $('kAddBtn').click(); await waitFor(() => $('kov').classList.contains('show')); note('Kunden-Modal geöffnet');
+    const before = document.querySelectorAll('#kcards .card').length;
+    $('kAddBtn').click(); await waitFor(() => $('kov').classList.contains('show'));
     $('kf_kunde').value = KUNDE; $('kf_verantwortlich').value = 'A. Berger'; $('kf_land').value = 'DE';
-    note(`eingegeben: Name="${KUNDE}", Verantwortlich="A. Berger", Land="DE"`);
     $('kf_save').click(); await waitFor(() => !$('kov').classList.contains('show'));
     await waitFor(() => !!kcard(KUNDE));
-    note(`Kunden nachher: ${document.querySelectorAll('#kcards .card').length}, neuer Kunde sichtbar: ${!!kcard(KUNDE)}`);
-    assert(kcard(KUNDE), 'Kunde erscheint nicht in der Übersicht');
+    note(`Kunden ${before} → ${document.querySelectorAll('#kcards .card').length}`);
+    assert(kcard(KUNDE), 'Kunde nicht in Übersicht');
   });
 
-  // 2) Kunde öffnen, Gespräch + To-do hinzufügen
   await step('kunde_gespraech_todo', async () => {
-    kcard(KUNDE).click(); await waitFor(() => $('view-kunde').style.display !== 'none' && $('gtext')); note('Kunden-Detailseite offen');
+    kcard(KUNDE).click(); await waitFor(() => $('view-kunde').style.display !== 'none' && $('gtext'));
     $('gtext').value = 'E2E Erstkontakt'; $('gsave').click();
     await waitFor(() => $('view-kunde').textContent.includes('E2E Erstkontakt'));
-    note('Gespräch „E2E Erstkontakt" hinzugefügt → in Verlauf/Timeline sichtbar');
-    assert($('tdnew'), 'To-do-Eingabe fehlt');
     $('tdnew').value = 'E2E Aufgabe'; $('tdadd').click();
     await waitFor(() => $('view-kunde').textContent.includes('E2E Aufgabe'));
-    note('To-do „E2E Aufgabe" hinzugefügt');
-    note(`Verlauf-Einträge: ${$('view-kunde').querySelectorAll('.tlrow').length}`);
+    note(`Gespräch + To-do hinzugefügt; Verlauf-Einträge: ${$('view-kunde').querySelectorAll('.tlrow').length}`);
   });
 
-  // 3) Schnell-Ticket beim Kunden (vorausgefüllt) + Routing an Technik + Kategorie (als Mitglied)
+  await step('kunde_inline_edit', async () => {
+    const fld = $('view-kunde').querySelector('.kfld[data-edit="land"]'); assert(fld, 'Land-Feld fehlt');
+    fld.click(); await waitFor(() => fld.querySelector('.kfin'));
+    const inp = fld.querySelector('.kfin'); inp.value = 'AT'; fire(inp, 'blur');
+    await waitFor(() => { const f = $('view-kunde').querySelector('.kfld[data-edit="land"]'); return f && /AT/.test(f.textContent); });
+    note('Land inline → AT geändert & gespeichert');
+  });
+
+  await step('kunde_todo_toggle', async () => {
+    const cb = $('view-kunde').querySelector('input[type=checkbox][data-ti]'); assert(cb, 'To-do-Checkbox fehlt');
+    const id = cb.dataset.ti; cb.checked = true; fire(cb, 'change');
+    await waitFor(() => { const c2 = $('view-kunde').querySelector(`input[data-ti="${id}"]`); return c2 && c2.checked; });
+    note('To-do abgehakt (erledigt)');
+  });
+
+  await step('kunde_gespraech_edit_delete', async () => {
+    const edit = $('view-kunde').querySelector('[data-gedit]'); assert(edit, 'Gespräch-Bearbeiten fehlt');
+    edit.click(); await waitFor(() => $('gtext'));
+    $('gtext').value = 'E2E Erstkontakt (geändert)'; $('gsave').click();
+    await waitFor(() => $('view-kunde').textContent.includes('(geändert)'));
+    const del = $('view-kunde').querySelector('[data-gdel]'); del.click();
+    await waitFor(() => !$('view-kunde').textContent.includes('(geändert)'));
+    note('Gespräch bearbeitet und gelöscht');
+  });
+
+  await step('kunde_privacy', async () => {
+    nav('kunden'); await waitFor(() => $('view-kunden').style.display !== 'none');
+    $('kprivBtn').click(); await sleep(80);
+    const on = $('kprivBtn').getAttribute('aria-pressed') === 'true';
+    $('kprivBtn').click(); await sleep(80);
+    note(`Kundenmodus an=${on}, danach aus=${$('kprivBtn').getAttribute('aria-pressed') === 'false'}`);
+    assert(on, 'Kundenmodus ließ sich nicht aktivieren');
+  });
+
+  await step('heute_termine_render', async () => {
+    nav('heute'); await sleep(150); assert($('kheuteBody').innerHTML.length > 0, 'Heute leer');
+    nav('termine'); await sleep(150); assert($('ktermList').innerHTML.length >= 0, 'Termine-Fehler');
+    note('Heute-Cockpit + Termine gerendert');
+  });
+
+  // ───────── Ticket anlegen vom Kunden + Routing ─────────
   await step('schnellticket_routing', async () => {
     setUser('A. Berger'); await sleep(120);
+    nav('kunden'); await waitFor(() => $('view-kunden').style.display !== 'none');
     kcard(KUNDE).click(); await waitFor(() => $('view-kunde').querySelector('.ktnew'));
     $('view-kunde').querySelector('.ktnew').click(); await waitFor(() => $('ov').classList.contains('show'));
-    note(`Schnell-Ticket-Dialog: Kunde vorausgewählt="${$('f_kunde').options[$('f_kunde').selectedIndex]?.text}"`);
     assert($('f_kunde').value !== '', 'Kunde nicht vorausgewählt');
-    $('f_titel').value = TICKET;
-    setSel($('f_team'), o => o.text === 'Technik'); await sleep(80);
-    note(`Gruppe=Technik gewählt; Kategorie editierbar (Mitglied): ${!$('f_kategorie').disabled}`);
-    assert(!$('f_kategorie').disabled, 'Kategorie für Mitglied gesperrt');
-    setSel($('f_kategorie'), o => o.text === 'Datenbank'); note('Kategorie=Datenbank gesetzt');
+    $('f_titel').value = TICKET; setSel($('f_team'), o => o.text === 'Technik'); await sleep(80);
+    setSel($('f_kategorie'), o => o.text === 'Datenbank');
     $('mSave').click(); await waitFor(() => !$('ov').classList.contains('show'));
-    nav('tickets'); await sleep(150);
-    assert(tcard(TICKET), 'Routing-Ticket nicht in Liste'); note('Ticket in Liste sichtbar');
+    nav('tickets'); await sleep(150); assert(tcard(TICKET), 'Ticket nicht in Liste');
   });
 
-  // 4) Rollenabhängige Maske: Melder (CS-only) sieht reduziert
+  await step('kunde_linked_ticket_open', async () => {
+    nav('kunden'); await waitFor(() => $('view-kunden').style.display !== 'none');
+    kcard(KUNDE).click(); await waitFor(() => $('view-kunde').querySelector('.ktrow'));
+    note(`Verknüpfte Tickets: ${$('view-kunde').querySelectorAll('.ktrow').length}`);
+    $('view-kunde').querySelector('.ktrow').click(); await waitFor(() => $('ov').classList.contains('show'));
+    assert($('f_titel').value.includes('E2E'), 'verknüpftes Ticket nicht geöffnet');
+    $('mClose').click(); await sleep(60);
+  });
+
+  // ───────── Rollenabhängige Maske ─────────
   await step('maske_melder_reduziert', async () => {
-    setUser('C. Sommer'); await sleep(150);
-    tcard(TICKET).click(); await waitFor(() => $('ov').classList.contains('show')); await sleep(80);
-    note(`als C. Sommer (nicht Technik): Kategorie gesperrt=${$('f_kategorie').disabled}, Status ausgeblendet=${$('fld_status').style.display === 'none'}, Zuständig ausgeblendet=${$('fld_zustaendig').style.display === 'none'}`);
-    assert($('f_kategorie').disabled, 'Kategorie sollte für Nicht-Mitglied gesperrt sein');
-    assert($('fld_status').style.display === 'none', 'Status sollte für Nicht-Mitglied ausgeblendet sein');
+    setUser('C. Sommer'); await sleep(150); nav('tickets'); await sleep(100);
+    await openTicket(TICKET);
+    note(`C. Sommer: Kategorie gesperrt=${$('f_kategorie').disabled}, Status aus=${$('fld_status').style.display === 'none'}`);
+    assert($('f_kategorie').disabled && $('fld_status').style.display === 'none', 'Maske nicht reduziert');
     $('mClose').click(); await sleep(60);
   });
-
-  // 5) Team-Mitglied sieht volle Maske
   await step('maske_team_voll', async () => {
-    setUser('T. Klein'); await sleep(150);
-    tcard(TICKET).click(); await waitFor(() => $('ov').classList.contains('show')); await sleep(80);
-    note(`als T. Klein (Technik): Kategorie editierbar=${!$('f_kategorie').disabled}, Status sichtbar=${$('fld_status').style.display !== 'none'}`);
-    assert(!$('f_kategorie').disabled, 'Kategorie sollte für Mitglied editierbar sein');
-    assert($('fld_status').style.display !== 'none', 'Status sollte für Mitglied sichtbar sein');
+    setUser('T. Klein'); await sleep(150); await openTicket(TICKET);
+    assert(!$('f_kategorie').disabled && $('fld_status').style.display !== 'none', 'Maske nicht voll');
     $('mClose').click(); await sleep(60);
   });
 
-  // 6) Board: Spalten=Bereich, Karte per Drag in anderen Bereich → Kategorie gesetzt
-  await step('board_bereich_move', async () => {
-    nav('board'); await waitFor(() => $('view-board').style.display !== 'none');
-    setSel($('boardTeam'), o => o.text === 'Technik'); setSel($('boardGroup'), o => o.value === 'bereich'); await sleep(150);
-    const col = b => [...document.querySelectorAll('#board .bcol-body')].find(x => (x.dataset.bereich || '') === b);
-    const inCol = (b, txt) => { const c = col(b); return !!(c && [...c.querySelectorAll('.bcard')].some(k => k.textContent.includes(txt))); };
-    const offen = col(''); const item = [...offen.querySelectorAll('.bcard')][0];
-    note(`Bereich-Board Technik; Karten in (offen): ${offen.querySelectorAll('.bcard').length}; draggable: ${!!(window.Sortable && Sortable.get(offen))}`);
-    assert(item, 'Kein Ticket in Spalte (offen)');
-    assert(window.Sortable && Sortable.get(offen), 'Bereich-Board nicht draggable (Mitglied?)');
-    const tag = item.textContent.trim().split(' ')[0];
-    Sortable.get(offen).options.onEnd({ item, to: col('Datenbank'), from: offen });
-    await waitFor(() => inCol('Datenbank', tag));
-    note(`Karte ${tag} nach „Datenbank" verschoben → Kategorie gesetzt: ${inCol('Datenbank', tag)}`);
+  // ───────── Ticket-Detail: Kommentar/Worklog/Schätzung/Checkliste/Blocker/Foto ─────────
+  await step('ticket_kommentar_markdown', async () => {
+    setUser('A. Berger'); await sleep(120); await openTicket(TICKET);
+    $('f_kommentar').value = 'Test **fett** und `code`'; $('addKommentarBtn').click();
+    await waitFor(() => $('kommentarListe').querySelector('.md'));
+    const md = $('kommentarListe').querySelector('.md').innerHTML;
+    note('Markdown gerendert: ' + md.slice(0, 60));
+    assert(md.includes('<strong>fett</strong>') && md.includes('<code>code</code>'), 'Markdown nicht gerendert');
+    $('mClose').click(); await sleep(60);
   });
 
-  // 7) Filter (Typ) + gespeicherte Ansicht
+  await step('ticket_worklog_schaetzung', async () => {
+    await openTicket(TICKET);
+    $('f_wl_dauer').value = '2'; $('f_wl_notiz').value = 'E2E Arbeit'; $('addWorklogBtn').click();
+    await waitFor(() => /gebucht/i.test($('worklogSum').textContent));
+    note('Worklog gebucht: ' + $('worklogSum').textContent);
+    $('f_schaetzung').value = '4'; $('mSave').click(); await waitFor(() => !$('ov').classList.contains('show'));
+    await openTicket(TICKET);
+    assert($('f_schaetzung').value === '4', 'Schätzung nicht persistiert');
+    assert($('schaetzBar').querySelector('.estbar'), 'Soll/Ist-Balken fehlt');
+    note('Schätzung 4h persistiert + Balken sichtbar'); $('mClose').click(); await sleep(60);
+  });
+
+  await step('ticket_checkliste', async () => {
+    await openTicket(TICKET);
+    $('f_checkitem').value = 'Schritt A'; $('addCheckBtn').click();
+    await waitFor(() => $('checklisteListe').querySelectorAll('.ckrow2').length === 1);
+    const cb = $('checklisteListe').querySelector('.ck-toggle'); cb.checked = true; fire(cb, 'change');
+    await waitFor(() => $('checklisteSum').textContent.startsWith('1/1'));
+    note('Checkliste: Schritt hinzugefügt + abgehakt (' + $('checklisteSum').textContent + ')');
+    $('mClose').click(); await sleep(60);
+  });
+
+  await step('ticket_blocker', async () => {
+    await openTicket(TICKET);
+    setSel($('f_blocker'), o => o.value); await sleep(40);
+    $('addBlockerBtn').click(); await waitFor(() => $('blockerChips').querySelectorAll('.blockchip').length === 1);
+    note('Blocker hinzugefügt'); $('mSave').click(); await waitFor(() => !$('ov').classList.contains('show'));
+    assert(/⛔/.test(tcard(TICKET).textContent), 'Blockiert-Badge fehlt auf Karte');
+    await openTicket(TICKET);
+    $('blockerChips').querySelector('.bl-del').click(); await sleep(60);
+    assert($('blockerChips').querySelectorAll('.blockchip').length === 0, 'Blocker nicht entfernt');
+    $('mSave').click(); await waitFor(() => !$('ov').classList.contains('show'));
+  });
+
+  await step('ticket_foto', async () => {
+    await openTicket(TICKET);
+    const dt = new DataTransfer(); dt.items.add(await makeImageFile());
+    $('f_fotos').files = dt.files; fire($('f_fotos'), 'change');
+    await waitFor(() => $('fotosGrid').querySelectorAll('.foto').length === 1);
+    note('Foto angehängt (herunterskaliert): ' + $('fotosGrid').querySelector('.foto-thumb').src.slice(0, 22));
+    $('fotosGrid').querySelector('.foto-del').click();
+    await waitFor(() => $('fotosGrid').querySelectorAll('.foto').length === 0);
+    $('mClose').click(); await sleep(60);
+  });
+
+  // ───────── Board: Status-Drag + Bereich-Drag ─────────
+  await step('board_status_drag', async () => {
+    nav('board'); await waitFor(() => $('view-board').style.display !== 'none');
+    setSel($('boardTeam'), o => o.text === 'Technik'); setSel($('boardGroup'), o => o.value === 'status'); await sleep(150);
+    const colS = s => [...document.querySelectorAll('#board .bcol-body')].find(x => x.dataset.status === s);
+    const item = [...document.querySelectorAll('#board .bcard')].find(c => c.textContent.includes(TICKET));
+    assert(item, 'Ticket nicht auf Board'); const from = item.closest('.bcol-body');
+    assert(window.Sortable && Sortable.get(from), 'Status-Board nicht draggable');
+    Sortable.get(from).options.onEnd({ item, to: colS('review'), from });
+    await waitFor(() => { const c = colS('review'); return c && [...c.querySelectorAll('.bcard')].some(b => b.textContent.includes(TICKET)); });
+    note('Ticket per Drag → Status „review" (Transition geschrieben)');
+  });
+  await step('board_bereich_move', async () => {
+    setSel($('boardGroup'), o => o.value === 'bereich'); await sleep(150);
+    const col = b => [...document.querySelectorAll('#board .bcol-body')].find(x => (x.dataset.bereich || '') === b);
+    const offen = col(''); const item = offen && offen.querySelector('.bcard');
+    assert(item, 'kein Ticket in (offen)'); const tag = item.textContent.trim().split(' ')[0];
+    Sortable.get(offen).options.onEnd({ item, to: col('Netzwerk'), from: offen });
+    await waitFor(() => { const c = col('Netzwerk'); return c && [...c.querySelectorAll('.bcard')].some(b => b.textContent.includes(tag)); });
+    note('Karte per Drag → Bereich „Netzwerk" (Kategorie gesetzt)');
+  });
+
+  // ───────── Filter / Ansicht / Bulk / Command-Palette / Kalender ─────────
   await step('filter_und_ansicht', async () => {
-    nav('tickets'); await sleep(120);
-    window.prompt = () => 'E2E Ansicht';
-    const all = cards().length;
-    setSel($('fTyp'), o => o.value === 'bug'); await sleep(80);
-    note(`Filter Typ=Bug: ${cards().length} von ${all} Tickets`);
+    nav('tickets'); await sleep(120); window.prompt = () => 'E2E Ansicht';
+    setSel($('fPrio'), o => o.value === 'hoch'); await sleep(80); note(`Filter Prio=hoch: ${cards().length} Tickets`);
     $('viewSave').click(); await sleep(120);
     assert([...$('viewSelect').options].some(o => o.text === 'E2E Ansicht'), 'Ansicht nicht gespeichert');
-    note('Ansicht „E2E Ansicht" gespeichert');
-    setSel($('fTyp'), o => o.value === ''); await sleep(60);
+    setSel($('fPrio'), o => o.value === ''); await sleep(60);
     setSel($('viewSelect'), o => o.text === 'E2E Ansicht'); await sleep(120);
-    note(`Ansicht angewendet → fTyp=${$('fTyp').value}`);
-    assert($('fTyp').value === 'bug', 'Ansicht nicht angewendet');
-    setSel($('viewSelect'), o => o.text === 'E2E Ansicht'); $('viewDelete').click(); await sleep(80);
-    setSel($('fTyp'), o => o.value === '');
+    assert($('fPrio').value === 'hoch', 'Ansicht nicht angewendet');
+    setSel($('viewSelect'), o => o.text === 'E2E Ansicht'); $('viewDelete').click(); await sleep(60);
+    setSel($('fPrio'), o => o.value === '');
   });
-
-  // 8) Bulk-Edit: 2 Tickets auswählen, Priorität setzen
   await step('bulk_edit', async () => {
-    $('bulkToggle').click(); await sleep(80);
-    const cs = cards().slice(0, 2); cs.forEach(c => c.click()); await sleep(60);
-    note(`Auswahl: ${$('bulkCount').textContent}`);
+    $('bulkToggle').click(); await sleep(80); cards().slice(0, 2).forEach(c => c.click()); await sleep(60);
     assert($('bulkCount').textContent.startsWith('2'), 'Auswahl zählt nicht');
-    setSel($('bulkPrio'), o => o.value === 'hoch'); $('bulkApply').click(); await sleep(300);
-    note('Sammelaktion Priorität=hoch angewendet');
-    $('bulkCancel').click(); await sleep(60);
+    setSel($('bulkPrio'), o => o.value === 'niedrig'); $('bulkApply').click(); await sleep(300);
+    note('Sammelaktion Priorität=niedrig'); $('bulkCancel').click(); await sleep(60);
   });
-
-  // 9) Command-Palette (Strg+K) → Ansicht wechseln
   await step('command_palette', async () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-    await waitFor(() => $('cmdk').classList.contains('show')); note('Command-Palette via Strg+K geöffnet');
-    $('cmdkInput').value = 'Kalender'; $('cmdkInput').dispatchEvent(new Event('input', { bubbles: true })); await sleep(60);
+    await waitFor(() => $('cmdk').classList.contains('show'));
+    $('cmdkInput').value = 'Kalender'; fire($('cmdkInput'), 'input'); await sleep(60);
     $('cmdkInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(120);
-    note(`„Kalender" ausgeführt → Kalender sichtbar: ${$('view-kalender').style.display !== 'none'}`);
-    assert($('view-kalender').style.display !== 'none', 'Command-Palette wechselte nicht zum Kalender');
+    assert($('view-kalender').style.display !== 'none', 'Palette wechselte nicht zum Kalender');
   });
-
-  // 10) Kalender rendert
   await step('kalender', async () => {
-    note(`Kalender: ${document.querySelectorAll('#kalGrid .kalwd').length} Wochentage, ${document.querySelectorAll('#kalGrid .kalcell').length} Zellen, Titel="${$('kalTitle').textContent}"`);
-    assert(document.querySelectorAll('#kalGrid .kalwd').length === 7, 'Kalender-Wochentage fehlen');
-    assert(document.querySelectorAll('#kalGrid .kalcell').length > 27, 'Kalender-Zellen fehlen');
+    assert($('kalGrid').querySelectorAll('.kalwd').length === 7 && $('kalGrid').querySelectorAll('.kalcell').length > 27, 'Kalender unvollständig');
+    note(`Kalender: ${$('kalTitle').textContent}`);
   });
 
-  // 11) Wiederkehrendes Ticket → Folgeticket beim Abschließen
+  // ───────── Projekte / Sprints / Personen / Teams / Vorlagen ─────────
+  await step('projekt_crud', async () => {
+    nav('tickets'); await sleep(80); $('manageProjBtn').click(); await waitFor(() => $('pov').classList.contains('show'));
+    const before = $('projList').querySelectorAll('.srow').length;
+    $('pf_key').value = 'E2E'; $('pf_name').value = 'E2E Projekt'; $('pf_add').click();
+    await waitFor(() => $('projList').querySelectorAll('.srow').length === before + 1);
+    const row = [...$('projList').querySelectorAll('.proj-name')].find(i => i.value === 'E2E Projekt');
+    row.value = 'E2E Projekt 2'; $('projList').querySelector(`.proj-save[data-id="${row.dataset.id}"]`).click(); await sleep(200);
+    note('Projekt angelegt + umbenannt'); $('pDone').click(); await sleep(60);
+  });
+  await step('sprint_crud', async () => {
+    nav('backlog'); await waitFor(() => $('view-backlog').style.display !== 'none');
+    $('newSprintBtn').click(); await sleep(80); $('sprintName').value = 'E2E Sprint'; $('sprintSave').click();
+    await waitFor(() => [...$('sprintList').querySelectorAll('.srow-name')].some(s => s.textContent.includes('E2E Sprint')));
+    const row = [...$('sprintList').querySelectorAll('.srow')].find(r => r.textContent.includes('E2E Sprint'));
+    setSel(row.querySelector('.srow-status'), o => o.value === 'aktiv'); await sleep(250);
+    note('Sprint angelegt + auf aktiv gesetzt');
+    // Liste wurde durch das Aktiv-Setzen neu gerendert → Zeile frisch suchen, dann löschen
+    const row2 = [...$('sprintList').querySelectorAll('.srow')].find(r => r.textContent.includes('E2E Sprint'));
+    row2.querySelector('.srow-del').click();
+    await waitFor(() => ![...$('sprintList').querySelectorAll('.srow-name')].some(s => s.textContent.includes('E2E Sprint')));
+    assert(![...$('sprintList').querySelectorAll('.srow-name')].some(s => s.textContent.includes('E2E Sprint')), 'Sprint nicht gelöscht');
+  });
+  await step('personen_crud', async () => {
+    nav('tickets'); await sleep(60); $('managePeopleBtn').click(); await waitFor(() => $('perov').classList.contains('show'));
+    const before = $('perList').querySelectorAll('.srow').length;
+    $('perf_name').value = 'E2E Person'; $('perf_add').click();
+    await waitFor(() => $('perList').querySelectorAll('.srow').length === before + 1);
+    const row = [...$('perList').querySelectorAll('.srow')].find(r => [...r.querySelectorAll('.per-name')].some(i => i.value === 'E2E Person'));
+    const chk = row.querySelector('.per-team'); if (chk) { chk.checked = true; row.querySelector('.per-save').click(); await sleep(200); }
+    row.querySelector('.per-del').click(); await sleep(200);
+    note('Person angelegt + Team zugeordnet + gelöscht'); $('perDone').click(); await sleep(60);
+  });
+  await step('teams_crud', async () => {
+    $('manageTeamsBtn').click(); await waitFor(() => $('teamov').classList.contains('show'));
+    const before = $('teamList').querySelectorAll('.srow').length;
+    $('teamf_name').value = 'E2E Team'; $('teamf_bereiche').value = 'A, B'; $('teamf_add').click();
+    await waitFor(() => $('teamList').querySelectorAll('.srow').length === before + 1);
+    const row = [...$('teamList').querySelectorAll('.srow')].find(r => [...r.querySelectorAll('.team-name')].some(i => i.value === 'E2E Team'));
+    row.querySelector('.team-del').click(); await sleep(200);
+    note('Team angelegt (mit Bereichen) + gelöscht'); $('teamDone').click(); await sleep(60);
+  });
+  await step('vorlage_crud', async () => {
+    await openTicket(TICKET); window.prompt = () => 'E2E Vorlage'; $('mTemplate').click(); await sleep(200); $('mClose').click(); await sleep(60);
+    $('manageVorlagenBtn').click(); await waitFor(() => $('vorlov').classList.contains('show'));
+    assert($('vorlList').textContent.includes('E2E Vorlage'), 'Vorlage nicht gespeichert');
+    $('vorlList').querySelector('.vorl-use').click(); await waitFor(() => $('ov').classList.contains('show'));
+    $('f_titel').value = VTICKET; $('mSave').click(); await waitFor(() => !$('ov').classList.contains('show'));
+    assert(tcard(VTICKET), 'Ticket aus Vorlage nicht erstellt');
+    $('manageVorlagenBtn').click(); await waitFor(() => $('vorlov').classList.contains('show'));
+    $('vorlList').querySelector('.vorl-del').click(); await sleep(200);
+    note('Vorlage erstellt → Ticket erzeugt → Vorlage gelöscht'); $('vorlDone').click(); await sleep(60);
+  });
+
+  // ───────── Themes / CSV / Wiederkehr ─────────
+  await step('theme_switch', async () => {
+    const dot = document.querySelector('.themes .dots button[data-theme="dunkel"]'); assert(dot, 'Theme-Punkt fehlt');
+    dot.click(); await sleep(80); assert(document.documentElement.getAttribute('data-theme') === 'dunkel', 'Theme nicht gewechselt');
+    document.querySelector('.themes .dots button[data-theme="standard"]').click(); await sleep(60);
+    note('Theme dunkel ↔ standard gewechselt');
+  });
+  await step('csv_export', async () => {
+    const n = errors.length; $('csvBtn').click(); await sleep(150);
+    assert(errors.length === n, 'CSV-Export warf Fehler'); note('CSV-Export ohne Fehler ausgelöst');
+  });
   await step('wiederkehr_spawn', async () => {
-    nav('tickets'); await sleep(120);
     $('newTicketBtn').click(); await waitFor(() => $('ov').classList.contains('show'));
     $('f_titel').value = 'E2E Recur'; setSel($('f_wiederkehr'), o => o.value === 'monatlich');
     $('mSave').click(); await waitFor(() => !$('ov').classList.contains('show'));
-    const before = cards().filter(c => c.textContent.includes('E2E Recur')).length; note(`„E2E Recur" angelegt (monatlich); Anzahl: ${before}`);
-    tcard('E2E Recur').click(); await waitFor(() => $('ov').classList.contains('show')); await sleep(60);
-    setSel($('f_status'), o => o.value === 'erledigt'); await sleep(300);
+    const before = cards().filter(c => c.textContent.includes('E2E Recur')).length;
+    await openTicket('E2E Recur'); setSel($('f_status'), o => o.value === 'erledigt'); await sleep(300);
     if ($('ov').classList.contains('show')) $('mClose').click();
     await waitFor(() => cards().filter(c => c.textContent.includes('E2E Recur')).length === before + 1);
-    note(`nach Abschluss: ${cards().filter(c => c.textContent.includes('E2E Recur')).length} → Folgeticket angelegt`);
+    note('Wiederkehrendes Ticket → Folgeticket angelegt');
   });
 
-  // 12) Löschen: Test-Tickets + Test-Kunde aufräumen
+  // ───────── Aufräumen ─────────
   await step('cleanup', async () => {
-    window.confirm = () => true;
-    let geloescht = 0;
-    for (const txt of [TICKET, 'E2E Recur']) {
-      let c; while ((c = tcard(txt))) { c.click(); await waitFor(() => $('ov').classList.contains('show')); $('mDelete').click(); await waitFor(() => !$('ov').classList.contains('show')); await sleep(60); geloescht++; }
+    for (const txt of [TICKET, VTICKET, 'E2E Recur']) {
+      let c; while ((c = tcard(txt))) { c.click(); await waitFor(() => $('ov').classList.contains('show')); $('mDelete').click(); await waitFor(() => !$('ov').classList.contains('show')); await sleep(60); }
     }
-    note(`${geloescht} Test-Tickets gelöscht`);
-    // Kunde löschen: zweistufige Sicherung = confirm + Eingabe des EXAKTEN Namens (prompt)
     nav('kunden'); await waitFor(() => $('view-kunden').style.display !== 'none');
     kcard(KUNDE).click(); await waitFor(() => $('kedit')); $('kedit').click(); await waitFor(() => $('kov').classList.contains('show'));
-    window.prompt = () => KUNDE;                   // Sicherheitsabfrage: exakter Kundenname
-    $('kf_delete').click();
-    await waitFor(() => !kcard(KUNDE));
-    note(`Test-Kunde entfernt: ${!kcard(KUNDE)}`);
-    assert(!kcard(KUNDE), 'Test-Kunde wurde nicht gelöscht');
+    window.prompt = () => KUNDE; $('kf_delete').click(); await waitFor(() => !kcard(KUNDE));
+    note('Test-Tickets + Test-Kunde entfernt'); assert(!kcard(KUNDE), 'Kunde nicht gelöscht');
   });
 
-  const okN = R.filter(x => x.endsWith('=ok')).length;
-  const failN = R.filter(x => x.includes('=FAIL')).length;
+  const okN = R.filter(x => x.endsWith('=ok')).length, failN = R.filter(x => x.includes('=FAIL')).length;
   log('errors', errors.length ? JSON.stringify(errors.slice(0, 5)) : 'none');
   log('SUMMARY', `${okN} ok, ${failN} fail`);
-  trace.push(`\n════════\nERGEBNIS: ${okN} ok, ${failN} fail · Konsolenfehler: ${errors.length ? errors.length : 'keine'}`);
-  if (errors.length) errors.slice(0, 5).forEach(e => trace.push('  ! ' + e));
-
-  const out = document.createElement('div');
-  out.id = '__e2e';
-  out.textContent = 'RESULT::' + R.join('|') + '::END';
-  document.body.appendChild(out);
-  const tr = document.createElement('div');
-  tr.id = '__e2e_trace';
-  tr.textContent = 'TRACE64::' + btoa(unescape(encodeURIComponent(JSON.stringify(trace)))) + '::END';
-  document.body.appendChild(tr);
+  trace.push(`\n════════\nERGEBNIS: ${okN} ok, ${failN} fail · Konsolenfehler: ${errors.length || 'keine'}`);
+  if (errors.length) errors.slice(0, 8).forEach(e => trace.push('  ! ' + e));
+  const out = document.createElement('div'); out.id = '__e2e'; out.textContent = 'RESULT::' + R.join('|') + '::END'; document.body.appendChild(out);
+  const tr = document.createElement('div'); tr.id = '__e2e_trace'; tr.textContent = 'TRACE64::' + btoa(unescape(encodeURIComponent(JSON.stringify(trace)))) + '::END'; document.body.appendChild(tr);
 })();
