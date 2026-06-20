@@ -255,7 +255,8 @@ function fillViewSelect(selected) {
 function applyView(name) {
   const v = views.find(x => x.name === name);
   if (!v) return;
-  for (const k of FILTER_KEYS) filter[k] = v.filter[k] || '';
+  const src = v.filter || {};   // robust gegen kaputten/extern manipulierten gespeicherten Wert
+  for (const k of FILTER_KEYS) filter[k] = src[k] || '';
   $('search').value = filter.q;
   fillFilters();
   render();
@@ -1640,6 +1641,7 @@ async function init() {
   setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
   setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
   fillFilters();
+  fillZustaendigList();   // Zuständig-Vorschläge auch für Bulk-Feld ab Start verfügbar
   fillCurrentUserSelect();
   fillViewSelect('');
   wire();
