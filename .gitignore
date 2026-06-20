@@ -29,9 +29,10 @@ supabase/.branches/
 # --- Claude Code (lokale, nicht zu teilende Einstellungen) ---
 .claude/settings.local.json
 
-# --- Tests (temporäre Treiber-HTML) ---
+# --- Tests (temporäre Treiber-HTML + Lauf-Protokoll) ---
 src/_e2e.html
 src/_drive.html
+tests/e2e/last-run.log
 
 # --- Editor / OS ---
 .vscode/*

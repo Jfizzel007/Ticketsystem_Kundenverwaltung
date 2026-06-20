@@ -42,5 +42,15 @@ foreach ($it in $items) {
   if ($it -match '=FAIL') { $fail++; Write-Host "  FAIL  $it" -ForegroundColor Red }
   else { Write-Host "  ok    $it" -ForegroundColor Green }
 }
-Write-Host ("`nE2E: {0} Schritte, {1} Fehler" -f $items.Count, $fail)
+
+# Detailliertes Protokoll dekodieren und nach tests/e2e/last-run.log schreiben
+$logPath = Join-Path $PSScriptRoot 'last-run.log'
+$tm = [regex]::Match($dom, 'TRACE64::(.*?)::END')
+if ($tm.Success) {
+  $lines = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($tm.Groups[1].Value)) | ConvertFrom-Json
+  $header = "E2E-Lauf $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  —  $($items.Count) Schritte, $fail Fehler"
+  ($header, '') + $lines | Set-Content -Path $logPath -Encoding utf8
+  Write-Host "`nProtokoll: $logPath" -ForegroundColor Cyan
+}
+Write-Host ("E2E: {0} Schritte, {1} Fehler" -f $items.Count, $fail)
 exit ($(if ($fail) { 1 } else { 0 }))
