@@ -897,5 +897,8 @@ export async function initKunden() {
   $('kf_delete').onclick = deleteModal;
   document.querySelectorAll('#kov [data-kclose]').forEach(b => b.onclick = closeModal);
   $('kov').addEventListener('click', e => { if (e.target === $('kov')) closeModal(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('kov').classList.contains('show')) closeModal(); });
+  document.addEventListener('keydown', e => {
+    // Command-Palette (app.js) liegt oben → Esc schließt erst sie, nicht das Kunden-Modal.
+    if (e.key === 'Escape' && $('kov').classList.contains('show') && !($('cmdk') && $('cmdk').classList.contains('show'))) closeModal();
+  });
 }
