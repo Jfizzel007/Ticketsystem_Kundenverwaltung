@@ -60,6 +60,9 @@ export {
   listTeams,
   saveTeam,
   deleteTeam,
+  listVorlagen,
+  saveVorlage,
+  deleteVorlage,
   exportAll,
   importAll,
 } from './localStore.js';

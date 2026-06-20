@@ -28,7 +28,20 @@ const EMPTY = () => ({
   kunden: [],         // integriertes Kunden-Modul — ab M6
   personen: [],       // Team/Personen — Vorstufe zu echten Accounts (Phase 2)
   teams: [],          // Gruppen (mit Bereichen) für Ticket-Routing/Feintriage (C)
+  vorlagen: [],       // Ticket-Vorlagen {id,name,vorlage:{…}} (F.2)
 });
+
+// Verschiebt ein ISO-Datum (YYYY-MM-DD) um ein Wiederkehr-Intervall; leere/ungültige
+// Basis → ab heute. Für F.3 (wiederkehrende Tickets).
+function shiftDate(baseIso, interval) {
+  const d = (baseIso && /^\d{4}-\d{2}-\d{2}$/.test(baseIso)) ? new Date(baseIso + 'T00:00:00') : new Date();
+  if (interval === 'woechentlich') d.setDate(d.getDate() + 7);
+  else if (interval === 'monatlich') d.setMonth(d.getMonth() + 1);
+  else if (interval === 'quartalsweise') d.setMonth(d.getMonth() + 3);
+  else if (interval === 'jaehrlich') d.setFullYear(d.getFullYear() + 1);
+  else return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function uid() {
   // crypto.randomUUID ist auf localhost (Secure Context) und in Node verfügbar und
@@ -93,6 +106,7 @@ function normalizeTicket(t) {
   if (o.betrag === undefined)       o.betrag = null;    // Betrag in € (Zahl) oder null (D.1)
   if (!Array.isArray(o.checkliste)) o.checkliste = [];  // Subtasks {id,text,erledigt} (D.3)
   if (!Array.isArray(o.fotos))      o.fotos = [];       // Foto-Anhänge (data-URLs) (D.4)
+  if (o.wiederkehr == null)         o.wiederkehr = '';  // '' | woechentlich | monatlich | quartalsweise | jaehrlich (F.3)
   if (o.started_at === undefined)   o.started_at = null;
   if (o.completed_at === undefined) o.completed_at = null;
   if (o.updated_at === undefined)   o.updated_at = null;
@@ -235,6 +249,7 @@ export async function moveTicket(id, changes = {}) {
   const ticket = normalizeTicket(data.tickets[i]);
   const at = nowIso();
   let changed = false;
+  let becameDone = false;
 
   if (changes.status !== undefined && changes.status !== ticket.status) {
     const von = ticket.status;
@@ -250,7 +265,7 @@ export async function moveTicket(id, changes = {}) {
     });
     ticket.status = nach;
     if (nach === STATUS_START && ticket.started_at == null) ticket.started_at = at;
-    if (nach === STATUS_DONE) ticket.completed_at = at;
+    if (nach === STATUS_DONE) { ticket.completed_at = at; becameDone = true; }
     else if (von === STATUS_DONE) ticket.completed_at = null; // wieder eröffnet
     changed = true;
   }
@@ -269,6 +284,24 @@ export async function moveTicket(id, changes = {}) {
   if (changed) {
     ticket.updated_at = at;
     data.tickets[i] = ticket;
+    // Wiederkehrendes Ticket: beim Abschließen automatisch das nächste Vorkommen anlegen
+    // (Backlog, neue Fälligkeit, Checkliste zurückgesetzt, ohne Fotos). (F.3)
+    if (becameDone && ticket.wiederkehr) {
+      data.tickets.push(normalizeTicket({
+        ...ticket,
+        id: uid(),
+        nr: nextNr(data.tickets, ticket.projekt_id ?? null),
+        status: 'backlog',
+        started_at: null,
+        completed_at: null,
+        created_at: at,
+        updated_at: at,
+        reihenfolge: 0,
+        faellig: shiftDate(ticket.faellig, ticket.wiederkehr),
+        checkliste: (ticket.checkliste || []).map(it => ({ id: uid(), text: it.text, erledigt: false })),
+        fotos: [],
+      }));
+    }
     write(data);
   }
   return ticket;
@@ -680,6 +713,42 @@ export async function deleteTeam(id) {
   write(data);
 }
 
+// --- Ticket-Vorlagen (F.2) ---------------------------------------------------
+// Eine Vorlage ist ein benanntes Feld-Set, aus dem neue Tickets vorbelegt werden.
+function normalizeVorlage(v) {
+  const o = { ...v };
+  if (o.name == null) o.name = '';
+  if (o.vorlage == null || typeof o.vorlage !== 'object') o.vorlage = {};
+  if (o.created_at == null) o.created_at = nowIso();
+  return o;
+}
+
+export async function listVorlagen() {
+  return read().vorlagen.filter(v => v && typeof v === 'object').map(normalizeVorlage);
+}
+
+export async function saveVorlage(v) {
+  const data = read();
+  if (v.id) {
+    const i = data.vorlagen.findIndex(x => x && x.id === v.id);
+    if (i === -1) throw new Error(`Vorlage ${v.id} nicht gefunden.`);
+    const merged = normalizeVorlage({ ...data.vorlagen[i], ...v, created_at: data.vorlagen[i].created_at });
+    data.vorlagen[i] = merged;
+    write(data);
+    return merged;
+  }
+  const created = normalizeVorlage({ ...v, id: uid() });
+  data.vorlagen.push(created);
+  write(data);
+  return created;
+}
+
+export async function deleteVorlage(id) {
+  const data = read();
+  data.vorlagen = data.vorlagen.filter(v => v && v.id !== id);
+  write(data);
+}
+
 // --- Backup ------------------------------------------------------------------
 
 // Vollständiger Bestand. Tickets normalisiert, damit jeder Datensatz alle Felder
@@ -710,6 +779,7 @@ export async function importAll(incoming) {
   data.kunden   = data.kunden.map(k => normalizeKunde({ ...k, id: k.id || uid() }));
   data.personen = data.personen.map(p => normalizePerson({ ...p, id: p.id || uid() }));
   data.teams    = data.teams.map(t => normalizeTeam({ ...t, id: t.id || uid() }));
+  data.vorlagen = data.vorlagen.map(v => normalizeVorlage({ ...v, id: v.id || uid() }));
   // Tickets ohne nr nachnummerieren (pro Projekt), sonst zeigt ticketKey „X-undefined"
   // und die Sortierung wird NaN (Audit-Befund M4).
   for (const t of data.tickets) {

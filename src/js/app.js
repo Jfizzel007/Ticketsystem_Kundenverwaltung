@@ -52,6 +52,7 @@ let kundeMap = {};                // kunde_id -> Kunde
 let personen = [];                // Team/Personen (Zuständig-Combobox; Vorstufe Accounts)
 let teams = [];                   // Gruppen mit Bereichen (Routing/Feintriage)
 let teamMap = {};                 // team_id -> Team
+let vorlagen = [];                // Ticket-Vorlagen (F.2)
 let currentUserId = '';           // „angemeldet als" (lokaler Auth-Platzhalter, session.js)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
@@ -184,6 +185,7 @@ function cardHtml(t) {
       ${t.betrag != null ? `<div><div class="cl">Betrag</div><div class="cv">${esc(fmtEuro(t.betrag))}</div></div>` : ''}
       ${(t.checkliste || []).length ? `<div><div class="cl">Checkliste</div><div class="cv">${checklistBadge(t)}</div></div>` : ''}
       ${(t.fotos || []).length ? `<div><div class="cl">Fotos</div><div class="cv">${fotoBadge(t)}</div></div>` : ''}
+      ${t.wiederkehr ? `<div><div class="cl">Wiederkehr</div><div class="cv">${recurBadge(t)} ${esc(WIEDERKEHR_LABEL[t.wiederkehr] || t.wiederkehr)}</div></div>` : ''}
       ${t.team_id && teamMap[t.team_id] ? `<div><div class="cl">Gruppe</div><div class="cv">${esc(teamMap[t.team_id].name)}${t.kategorie ? ' · ' + esc(t.kategorie) : ''}</div></div>` : ''}
       ${t.kunde_id && kundeMap[t.kunde_id] ? `<div class="cfull"><div class="cl">Kunde</div><div class="cv">${esc(kundeMap[t.kunde_id].kunde)}</div></div>` : ''}
       <div class="cfull"><div class="cl">Labels</div><div class="cv" style="display:flex;gap:6px;flex-wrap:wrap">${labels}</div></div>
@@ -378,7 +380,7 @@ function boardCardHtml(t) {
     <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
     ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
     <div class="bcard-foot">
-      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
+      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${recurBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
       ${t.zustaendig ? avatar(t.zustaendig) : ''}
     </div>
   </div>`;
@@ -869,6 +871,11 @@ function fotoBadge(t) {
   const n = (t.fotos || []).length;
   return n ? `<span class="ckbadge">📎 ${n}</span>` : '';
 }
+// Wiederkehr-Badge (F.3).
+const WIEDERKEHR_LABEL = { woechentlich: 'wöchentlich', monatlich: 'monatlich', quartalsweise: 'quartalsweise', jaehrlich: 'jährlich' };
+function recurBadge(t) {
+  return t.wiederkehr ? `<span class="ckbadge" title="Wiederkehrend: ${esc(WIEDERKEHR_LABEL[t.wiederkehr] || t.wiederkehr)}">🔁</span>` : '';
+}
 
 // --- Checkliste / Subtasks (D.3) ---------------------------------------------
 
@@ -922,9 +929,11 @@ async function openDetail(id) {
     $('f_labels').value = (t.labels || []).join(', ');
     $('f_faellig').value = t.faellig || '';
     $('f_betrag').value = t.betrag != null ? String(t.betrag) : '';
+    $('f_wiederkehr').value = t.wiederkehr || '';
     fillSelects(t);
     $('f_status').disabled = false;           // Bearbeiten: Statuswechsel erlaubt (→ moveTicket)
     $('mDelete').style.visibility = 'visible'; // Löschen nur für bestehende Tickets
+    $('mTemplate').style.visibility = 'visible';
     $('detailExtras').style.display = '';      // Zeiterfassung/Kommentare anzeigen
 
     const key = ticketKey(t, projMap);
@@ -965,16 +974,19 @@ function openNew(preset = {}) {
     sprint_id: null, kunde_id: null,
     ...preset,                                 // z. B. kunde_id beim Anlegen vom Kunden aus
   };
-  $('f_titel').value = '';
+  const c = currentTicket;
+  $('f_titel').value = c.titel || '';        // aus Vorlage/Preset vorbelegt (sonst leer)
   $('f_titel').classList.remove('invalid');
-  $('f_beschreibung').value = '';
-  $('f_zustaendig').value = '';
-  $('f_labels').value = '';
-  $('f_faellig').value = preset.faellig || '';
-  $('f_betrag').value = '';
-  fillSelects(currentTicket);
+  $('f_beschreibung').value = c.beschreibung || '';
+  $('f_zustaendig').value = c.zustaendig || '';
+  $('f_labels').value = (c.labels || []).join(', ');
+  $('f_faellig').value = c.faellig || '';
+  $('f_betrag').value = c.betrag != null ? String(c.betrag) : '';
+  $('f_wiederkehr').value = c.wiederkehr || '';
+  fillSelects(c);
   $('f_status').disabled = true;             // neue Tickets starten im Backlog
   $('mDelete').style.visibility = 'hidden';
+  $('mTemplate').style.visibility = 'hidden';
   $('detailExtras').style.display = 'none';
   $('mTitle').textContent = 'Neues Ticket';
   $('mKey').textContent = '';
@@ -1038,6 +1050,7 @@ async function saveDetail() {
       kategorie: $('f_kategorie').value || '',
       faellig: $('f_faellig').value || '',
       betrag: parseBetrag($('f_betrag').value),
+      wiederkehr: $('f_wiederkehr').value || '',
     });
     closeDetail();
     await refresh();
@@ -1117,7 +1130,9 @@ async function changeStatus(newStatus) {
   try {
     currentTicket = await store.moveTicket(currentTicket.id, { status: newStatus });
     await refresh();                       // Karte hinter dem Modal aktualisieren
-    toast(`Status: ${find(STATUS, currentTicket.status).label}`);
+    toast(newStatus === 'erledigt' && currentTicket.wiederkehr
+      ? 'Erledigt — Folgeticket angelegt.'
+      : `Status: ${find(STATUS, currentTicket.status).label}`);
   } catch (e) {
     sel.value = currentTicket.status;      // bei Fehler Auswahl zurücksetzen
     toast('Statuswechsel fehlgeschlagen.');
@@ -1380,6 +1395,70 @@ async function deleteTeamRow(id) {
   } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
 }
 
+// --- Ticket-Vorlagen (F.2) ---------------------------------------------------
+
+function renderVorlagenList() {
+  const host = $('vorlList');
+  host.innerHTML = vorlagen.length ? vorlagen.map(v => {
+    const vl = v.vorlage || {};
+    const meta = [vl.typ && find(TYP, vl.typ).label, vl.prioritaet && (PRIO[vl.prioritaet] || {}).label,
+      vl.team_id && teamMap[vl.team_id] && teamMap[vl.team_id].name].filter(Boolean).join(' · ');
+    return `<div class="srow">
+      <span class="srow-name">${esc(v.name) || '(ohne Name)'}</span>
+      <span class="srow-range">${esc(meta)}</span>
+      <button class="btn ghost vorl-use" data-id="${esc(v.id)}">+ Neues Ticket</button>
+      <button class="linktext vorl-del" data-id="${esc(v.id)}">Löschen</button>
+    </div>`;
+  }).join('') : '<div class="sub">Noch keine Vorlagen. Öffne ein Ticket und klicke „★ Als Vorlage".</div>';
+}
+function openVorlagenModal() { renderVorlagenList(); $('vorlov').classList.add('show'); }
+function closeVorlagenModal() { $('vorlov').classList.remove('show'); }
+
+function createFromVorlage(id) {
+  const v = vorlagen.find(x => x.id === id);
+  if (!v) return;
+  const vl = v.vorlage || {};
+  closeVorlagenModal();
+  openNew({ ...vl, checkliste: (vl.checkliste || []).map(i => ({ id: uiId(), text: i.text || '', erledigt: false })) });
+}
+
+async function deleteVorlageRow(id) {
+  const v = vorlagen.find(x => x.id === id);
+  if (!confirm(`Vorlage „${v ? v.name : ''}" löschen?`)) return;
+  try {
+    await store.deleteVorlage(id);
+    await refresh();
+    renderVorlagenList();
+    toast('Vorlage gelöscht.');
+  } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+
+// Aktuelles Ticket-Formular als Vorlage sichern (Felder-Snapshot, ohne Fotos/Status/Zeit).
+async function saveAsVorlage() {
+  if (!currentTicket) return;
+  const titel = $('f_titel').value.trim();
+  const name = (prompt('Name der Vorlage:', titel || '') || '').trim();
+  if (!name) return;
+  const vorlage = {
+    titel,
+    beschreibung: $('f_beschreibung').value.trim(),
+    typ: $('f_typ').value,
+    prioritaet: $('f_prio').value,
+    zustaendig: $('f_zustaendig').value.trim(),
+    labels: $('f_labels').value.split(',').map(s => s.trim()).filter(Boolean),
+    team_id: $('f_team').value || null,
+    kategorie: $('f_kategorie').value || '',
+    betrag: parseBetrag($('f_betrag').value),
+    wiederkehr: $('f_wiederkehr').value || '',
+    checkliste: (currentTicket.checkliste || []).map(i => ({ text: i.text })),
+  };
+  try {
+    await store.saveVorlage({ name, vorlage });
+    await refresh();
+    toast('Vorlage gespeichert.');
+  } catch (e) { toast('Speichern fehlgeschlagen.'); console.error(e); }
+}
+
 // --- Laden / Wiring ----------------------------------------------------------
 
 // --- Export / Import / CSV (M7.1) --------------------------------------------
@@ -1461,6 +1540,7 @@ async function load() {
   personen = dump.personen || [];
   teams = dump.teams || [];
   teamMap = Object.fromEntries(teams.map(t => [t.id, t]));
+  vorlagen = dump.vorlagen || [];
   // „angemeldet als" validieren — fällt auf erste aktive Person zurück, falls leer/gelöscht.
   currentUserId = getCurrentUserId();
   if (!personen.some(p => p.id === currentUserId)) {
@@ -1596,6 +1676,15 @@ function wire() {
     const s = e.target.closest('.per-save'); if (s) return savePersonRow(s.dataset.id);
     const d = e.target.closest('.per-del'); if (d) return deletePersonRow(d.dataset.id);
   });
+  $('manageVorlagenBtn').addEventListener('click', openVorlagenModal);
+  $('vorlClose').addEventListener('click', closeVorlagenModal);
+  $('vorlDone').addEventListener('click', closeVorlagenModal);
+  $('vorlov').addEventListener('click', e => { if (e.target === $('vorlov')) closeVorlagenModal(); });
+  $('vorlList').addEventListener('click', e => {
+    const u = e.target.closest('.vorl-use'); if (u) return createFromVorlage(u.dataset.id);
+    const d = e.target.closest('.vorl-del'); if (d) return deleteVorlageRow(d.dataset.id);
+  });
+  $('mTemplate').addEventListener('click', saveAsVorlage);
   $('manageTeamsBtn').addEventListener('click', openTeamModal);
   $('teamClose').addEventListener('click', closeTeamModal);
   $('teamDone').addEventListener('click', closeTeamModal);
@@ -1646,6 +1735,7 @@ function wire() {
     else if ($('pov').classList.contains('show')) closeProjModal();
     else if ($('perov').classList.contains('show')) closePerModal();
     else if ($('teamov').classList.contains('show')) closeTeamModal();
+    else if ($('vorlov').classList.contains('show')) closeVorlagenModal();
   });
 }
 

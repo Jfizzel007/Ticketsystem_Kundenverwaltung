@@ -63,6 +63,7 @@
           <button class="btn ghost" id="managePeopleBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Personen</button>
           <button class="btn ghost" id="manageTeamsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3"/><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M12 11v3M9.5 15.5 7 16M14.5 15.5 17 16"/></svg>Teams</button>
           <button class="btn ghost" id="manageProjBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Projekte</button>
+          <button class="btn ghost" id="manageVorlagenBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 2h6l4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>Vorlagen</button>
           <button class="btn" id="newTicketBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Neues Ticket</button>
         </div>
       </div>
@@ -248,9 +249,16 @@
         <div class="field"><label>Priorität</label><select id="f_prio"></select></div>
         <div class="field" id="fld_status"><label>Status</label><select id="f_status"></select></div>
       </div>
-      <div class="grid2">
+      <div class="grid3">
         <div class="field"><label>Fällig am</label><input type="date" id="f_faellig"></div>
         <div class="field"><label>Betrag (€)</label><input id="f_betrag" inputmode="decimal" placeholder="z. B. 1500"></div>
+        <div class="field"><label>Wiederkehr</label><select id="f_wiederkehr">
+          <option value="">Keine</option>
+          <option value="woechentlich">Wöchentlich</option>
+          <option value="monatlich">Monatlich</option>
+          <option value="quartalsweise">Quartalsweise</option>
+          <option value="jaehrlich">Jährlich</option>
+        </select></div>
       </div>
       <div class="grid2">
         <div class="field" id="fld_team"><label>Gruppe (zuständiges Team)</label><select id="f_team"></select></div>
@@ -309,6 +317,7 @@
     <div class="mfoot">
       <div style="display:flex;align-items:center;gap:14px">
         <button class="linktext" id="mDelete" style="visibility:hidden">Löschen</button>
+        <button class="linktext" id="mTemplate" style="visibility:hidden">★ Als Vorlage</button>
         <span class="cv mono" id="mKey" style="color:var(--ink-soft)"></span>
       </div>
       <div class="right">
@@ -393,6 +402,24 @@
       <span></span>
       <div class="right"><button class="btn" id="pDone">Fertig</button></div>
     </div>
+  </div>
+</div>
+
+<!-- Ticket-Vorlagen (F.2): aus einer Vorlage neue Tickets vorbelegen; Vorlagen entstehen
+     über „★ Als Vorlage" im Ticket-Detail. -->
+<div class="overlay" id="vorlov">
+  <div class="modal">
+    <div class="mhead">
+      <h2>Ticket-Vorlagen</h2>
+      <button class="iconbtn" id="vorlClose" aria-label="Schließen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="mbody">
+      <div class="sub" style="margin-bottom:10px">Neue Vorlagen entstehen über <b>★ Als Vorlage</b> in einem geöffneten Ticket. Hier anwenden oder löschen.</div>
+      <div id="vorlList"></div>
+    </div>
+    <div class="mfoot"><span></span><div class="right"><button class="btn" id="vorlDone">Fertig</button></div></div>
   </div>
 </div>
 
