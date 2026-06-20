@@ -179,6 +179,13 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .ckbadge{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--ink-soft);background:var(--line-soft);border-radius:6px;padding:2px 7px;white-space:nowrap}
 .ckbadge.done{color:var(--green);background:var(--green-soft)}
 
+/* Kunden-Timeline (F.1) */
+.ktimeline{display:flex;flex-direction:column}
+.tlrow{display:flex;align-items:baseline;gap:9px;padding:6px 2px;border-bottom:1px solid var(--line-soft);font-size:13px}
+.tlrow .tlicon{flex:none;font-size:14px}
+.tlrow .tldate{flex:none;min-width:84px;color:var(--ink-soft);font-size:12px}
+.tlrow .tltext{flex:1;min-width:0}
+
 /* Bulk-Edit (E.3) + Verlauf (E.4) */
 .bulkbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px;padding:10px 12px;
   background:var(--panel);border:1px solid var(--line);border-radius:10px}

@@ -24,6 +24,30 @@ function fmtD(d) {
 // Gültiges ISO-Datum (YYYY-MM-DD)? Termin-Kacheln zerlegen das Datum per split('-');
 // ein krummer Import-Wert ergäbe sonst „undefined"-Kacheln (Audit-Befund).
 const isISO = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+// Timeline-Datum: nimmt Datum-Teil aus ISO-Datum oder -Zeitstempel.
+const tlDate = at => fmtD(String(at || '').slice(0, 10));
+
+// Vereint Ereignisse rund um einen Kunden chronologisch (neueste zuerst, max. 60):
+// angelegte Tickets, Statuswechsel (Transition-Log), Kommentare, Gespräche. (F.1, USP)
+function buildKundeTimeline(k, myTickets) {
+  const ref = {}; const ids = new Set();
+  myTickets.forEach(tk => { ref[tk.id] = ticketKey(tk, projMapK); ids.add(tk.id); });
+  const ev = [];
+  const cut = s => { s = String(s || ''); return s.length > 80 ? s.slice(0, 80) + '…' : s; };
+  myTickets.forEach(tk => ev.push({ at: tk.created_at || '', icon: '🆕',
+    html: `Ticket <span class="cv mono">${esc(ref[tk.id])}</span> angelegt: ${esc(tk.titel || '—')}` }));
+  allTransitions.filter(tr => ids.has(tr.ticket_id)).forEach(tr => {
+    const von = find(TICKET_STATUS, tr.von), nach = find(TICKET_STATUS, tr.nach);
+    ev.push({ at: tr.at || '', icon: '🔄', html: `<span class="cv mono">${esc(ref[tr.ticket_id])}</span>: ${esc(von.label)} → ${esc(nach.label)}` });
+  });
+  allKommentare.filter(c => ids.has(c.ticket_id)).forEach(c =>
+    ev.push({ at: c.created_at || '', icon: '💬', html: `Kommentar zu <span class="cv mono">${esc(ref[c.ticket_id])}</span>: ${esc(cut(c.text))}` }));
+  (k.gespraeche || []).forEach(g => {
+    const ch = KANAL.find(x => x.id === g.kanal);
+    ev.push({ at: g.datum || '', icon: ch ? ch.icon : '📝', html: `Gespräch${ch ? ' (' + esc(ch.label) + ')' : ''}: ${esc(cut(g.text))}` });
+  });
+  return ev.filter(e => e.at).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60);
+}
 // Heute in LOKALER Zeit (kein UTC-Tagesversatz bei Termin-Markierung).
 const today = () => {
   const d = new Date();
@@ -51,6 +75,8 @@ let qaOpenId = null;          // aufgeklappter Q&A-Eintrag (id)
 let heuteFragenOpen = new Set();  // im Heute-Cockpit aufgeklappte Fragen-Gruppen (Kunden-ids)
 let detailReturn = 'kunden';      // Ursprungs-View der offenen Detailseite (für „Zurück")
 let allTickets = [];              // alle Tickets (für „Verknüpfte Tickets" je Kunde)
+let allTransitions = [];          // status_transition-Log (für Kunden-Timeline, F.1)
+let allKommentare = [];           // Kommentare (für Kunden-Timeline, F.1)
 let projMapK = {};                // projekt_id -> Projekt (für ticketKey)
 let ticketOpener = null;          // von app.js registriert: öffnet ein Ticket-Detail
 let ticketCreator = null;         // von app.js registriert: legt ein Ticket für einen Kunden an
@@ -452,6 +478,7 @@ function renderKundeSeite() {
   const k = kunden.find(x => x.id === currentKundeId);
   if (!k) { backToUebersicht(); return; }
   const myTickets = allTickets.filter(tk => tk.kunde_id === k.id);
+  const timeline = buildKundeTimeline(k, myTickets);
   const meta = ['№ ' + esc(k.nr)];
   if (k.ap) meta.push(esc(k.ap));
   if (k.land) meta.push(esc(k.land));
@@ -548,6 +575,11 @@ function renderKundeSeite() {
                 return `<div class="ktrow" data-tid="${esc(tk.id)}"><span class="cv mono">${esc(ticketKey(tk, projMapK))}</span><span class="ktt">${tk.titel ? esc(tk.titel) : '—'}</span><span class="pill" style="background:${s.soft};color:${s.color}">${esc(s.label)}</span></div>`;
               }).join('')
             : '<div class="kplaceholder">Keine verknüpften Tickets.</div>'}</div>
+        </div>
+        <div class="kbox" style="grid-column:1/-1"><h4>Verlauf <span class="cnt">${timeline.length}</span></h4>
+          <div class="ktimeline">${timeline.length
+            ? timeline.map(e => `<div class="tlrow"><span class="tlicon">${e.icon}</span><span class="tldate">${esc(tlDate(e.at))}</span><span class="tltext">${e.html}</span></div>`).join('')
+            : '<div class="kplaceholder">Noch keine Ereignisse.</div>'}</div>
         </div>
       </div>
     </div>`;
@@ -805,9 +837,11 @@ function renderTermineBody() {
 }
 
 async function loadKunden() {
-  const [k, t, p] = await Promise.all([store.listKunden(), store.listTickets(), store.listProjekte()]);
+  const [k, t, p, dump] = await Promise.all([store.listKunden(), store.listTickets(), store.listProjekte(), store.exportAll()]);
   kunden = k;
   allTickets = t;
+  allTransitions = dump.transitions || [];
+  allKommentare = dump.kommentare || [];
   projMapK = Object.fromEntries(p.map(x => [x.id, x]));
 }
 

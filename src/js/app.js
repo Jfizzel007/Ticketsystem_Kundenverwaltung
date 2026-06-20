@@ -702,6 +702,7 @@ function fillSelects(t) {
   $('f_kunde').innerHTML = '<option value="">— (kein Kunde)</option>' +
     kunden.map(k => `<option value="${esc(k.id)}">${esc(k.kunde) || '(ohne Name)'}</option>`).join('');
   $('f_kunde').value = t.kunde_id || '';
+  renderKundeMini(t.kunde_id || '');
   $('f_team').innerHTML = '<option value="">— (keine Gruppe)</option>' +
     teams.map(tm => `<option value="${esc(tm.id)}">${esc(tm.name) || '(ohne Name)'}</option>`).join('');
   $('f_team').value = t.team_id || '';
@@ -731,6 +732,19 @@ function applyTicketMask() {
     $(id).style.display = member ? '' : 'none';
   }
   const wb = $('worklogBlock'); if (wb) wb.style.display = member ? '' : 'none';
+}
+
+// Kompaktes Kunden-Mini-Profil unter der Kunde-Auswahl (USP-Schärfung, F.1).
+function renderKundeMini(id) {
+  const el = $('kundeMini');
+  const k = id ? kundeMap[id] : null;
+  if (!k) { el.textContent = ''; el.style.display = 'none'; return; }
+  const offen = (k.todos || []).filter(td => !td.erledigt).length;
+  const bits = [`🏢 ${k.kunde || '—'}`, `offen: ${offen} ${offen === 1 ? 'Aufgabe' : 'Aufgaben'}`];
+  if (k.letzter) bits.push(`letzter Kontakt: ${fmtD(k.letzter)}`);
+  if (k.naechster) bits.push(`nächster Termin: ${fmtD(k.naechster)}`);
+  el.textContent = bits.join('  ·  ');   // textContent → kein XSS
+  el.style.display = '';
 }
 
 // Vorschläge für „Zuständig" (Combobox): aktive Personen + bereits vergebene Namen.
@@ -1606,6 +1620,7 @@ function wire() {
     fillKategorie($('f_team').value, '');   // anderes Team → andere Bereiche, Kategorie zurücksetzen
     applyTicketMask();
   });
+  $('f_kunde').addEventListener('change', e => renderKundeMini(e.target.value));
   $('f_status').addEventListener('change', e => changeStatus(e.target.value));
   $('mSave').addEventListener('click', saveDetail);
   $('addKommentarBtn').addEventListener('click', addComment);
