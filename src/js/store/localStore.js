@@ -428,129 +428,183 @@ export async function deleteSprint(id) {
 // status_transitions + Zeitstempel entstehen (Basis für plausible Reports in M5).
 function seedDemoIfFirstStart() {
   if (localStorage.getItem(STORE_KEY) !== null) return;
+  write(buildDemoData());
+}
+
+// Voller, realitätsnaher Demo-Bestand (Single-User-SMB: Software-/Service-Dienstleister).
+// Relative Datumswerte → „heute/überfällig/nächste Termine" stimmen beim Laden. Wird vom
+// Erst-Start-Seed UND vom Demo-Export (scripts/gen-demo.mjs) verwendet. day(n)=vor n Tagen
+// (n>0 = Vergangenheit, n<0 = Zukunft).
+export function buildDemoData() {
   const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString();
+  const day = n => daysAgo(n).slice(0, 10);
   const data = EMPTY();
 
-  const proj = {
-    id: uid(), key: 'WEB', name: 'Website Relaunch (Demo)',
-    beschreibung: 'Demo-Projekt – jederzeit löschbar.', created_at: daysAgo(30),
-  };
-  data.projekte.push(proj);
+  // --- Teams (Gruppen mit Bereichen) ---
+  const tCS = { id: uid(), name: 'Customer Success', bereiche: ['Onboarding', 'Vertrag', 'Schulung', 'Sonstiges'], created_at: daysAgo(120) };
+  const tTech = { id: uid(), name: 'Technik', bereiche: ['Datenbank', 'Netzwerk', 'VPS', 'Frontend', 'API'], created_at: daysAgo(120) };
+  const tVer = { id: uid(), name: 'Vertrieb', bereiche: ['Leads', 'Angebote', 'Demo'], created_at: daysAgo(120) };
+  data.teams = [tCS, tTech, tVer];
 
-  const sprint = {
-    id: uid(), projekt_id: proj.id, name: 'Sprint 1',
-    start: daysAgo(10), ende: daysAgo(-4), status: 'aktiv',
-  };
-  data.sprints.push(sprint);
+  // --- Personen / Accounts ---
+  const P = {};
+  const person = (name, email, teams) => { const p = { id: uid(), name, email, aktiv: true, teams, created_at: daysAgo(120) }; data.personen.push(p); P[name] = p; return p; };
+  person('A. Berger', 'anna.berger@firma.example', [tCS.id, tTech.id]);   // Teamleitung, in CS + Technik
+  person('T. Klein', 'tom.klein@firma.example', [tTech.id]);
+  person('S. Wagner', 'sara.wagner@firma.example', [tTech.id]);
+  person('R. Yilmaz', 'rana.yilmaz@firma.example', [tTech.id]);
+  person('M. Schmidt', 'max.schmidt@firma.example', [tCS.id]);
+  person('L. Hofer', 'lea.hofer@firma.example', [tCS.id, tVer.id]);
+  person('J. Brandt', 'jan.brandt@firma.example', [tVer.id]);
+  person('C. Sommer', 'clara.sommer@firma.example', [tCS.id]);            // NUR CS → reduzierte Maske bei Technik
 
-  // Teams (Gruppen mit Bereichen) — VOR den Tickets, damit diese sie referenzieren können.
-  const teamCS = { id: uid(), name: 'Customer Success', bereiche: ['Onboarding', 'Vertrag', 'Sonstiges'], created_at: daysAgo(30) };
-  const teamTech = { id: uid(), name: 'Technik', bereiche: ['Datenbank', 'Netzwerk', 'VPS'], created_at: daysAgo(30) };
-  data.teams = [teamCS, teamTech];
-  // Kunden-IDs vorab (Objekte werden unten gefüllt) → Demo-Tickets können verknüpfen.
-  const kMustermann = uid(), kCafe = uid();
+  // --- Projekte ---
+  const pWeb = { id: uid(), key: 'WEB', name: 'Website Relaunch', beschreibung: 'Neuer Webauftritt + Shop.', created_at: daysAgo(90) };
+  const pApp = { id: uid(), key: 'APP', name: 'Mobile App', beschreibung: 'iOS/Android-App für Kunden.', created_at: daysAgo(70) };
+  const pErp = { id: uid(), key: 'ERP', name: 'ERP-Anbindung', beschreibung: 'Schnittstellen zu Kunden-ERPs.', created_at: daysAgo(40) };
+  data.projekte = [pWeb, pApp, pErp];
 
-  let nr = 0;
-  // Legt ein Ticket an (Start: backlog) und wendet chain=[{status,day}] sequentiell
-  // an — jede Stufe erzeugt eine Transition und pflegt started_at/completed_at/updated_at
-  // wie das echte moveTicket.
-  function addTicket({ typ, titel, beschreibung = '', prioritaet = 'mittel', zustaendig = '',
-                       labels = [], sprint_id = null, chain = [], createdDay = 20,
-                       team_id = null, kategorie = '', kunde_id = null }) {
-    nr += 1;
-    const created_at = daysAgo(createdDay);
-    const ticket = normalizeTicket({
-      id: uid(), projekt_id: proj.id, nr, typ, titel, beschreibung, prioritaet,
-      zustaendig, labels, sprint_id, status: 'backlog',
-      team_id, kategorie, kunde_id,
-      created_at, updated_at: created_at, reihenfolge: nr,
+  // --- Sprints (verschiedene Stati) ---
+  const sWeb23 = { id: uid(), projekt_id: pWeb.id, name: 'Sprint 23', start: daysAgo(28), ende: daysAgo(14), status: 'abgeschlossen', created_at: daysAgo(30) };
+  const sWeb24 = { id: uid(), projekt_id: pWeb.id, name: 'Sprint 24', start: daysAgo(7), ende: daysAgo(-7), status: 'aktiv', created_at: daysAgo(8) };
+  const sWeb25 = { id: uid(), projekt_id: pWeb.id, name: 'Sprint 25', start: daysAgo(-8), ende: daysAgo(-21), status: 'geplant', created_at: daysAgo(2) };
+  const sApp5 = { id: uid(), projekt_id: pApp.id, name: 'App Sprint 5', start: daysAgo(5), ende: daysAgo(-9), status: 'aktiv', created_at: daysAgo(6) };
+  const sErpK = { id: uid(), projekt_id: pErp.id, name: 'ERP Kickoff', start: daysAgo(-3), ende: daysAgo(-17), status: 'geplant', created_at: daysAgo(3) };
+  data.sprints = [sWeb23, sWeb24, sWeb25, sApp5, sErpK];
+
+  // --- Kunden-IDs vorab (für Ticket-Verknüpfung) ---
+  const kMust = uid(), kCafe = uid(), kNord = uid(), kAlp = uid(), kTech = uid(), kMeyer = uid();
+
+  // --- Tickets ---
+  const nrBy = {};
+  function addTicket(o) {
+    const pid = o.projekt_id;
+    nrBy[pid] = (nrBy[pid] || 0) + 1;
+    const created_at = daysAgo(o.createdDay ?? 20);
+    const t = normalizeTicket({
+      id: uid(), projekt_id: pid, nr: nrBy[pid], status: 'backlog',
+      typ: o.typ, titel: o.titel, beschreibung: o.beschreibung || '', prioritaet: o.prioritaet || 'mittel',
+      zustaendig: o.zustaendig || '', labels: o.labels || [], sprint_id: o.sprint_id || null,
+      team_id: o.team_id || null, kategorie: o.kategorie || '', kunde_id: o.kunde_id || null,
+      faellig: o.faellig || '', betrag: o.betrag ?? null, schaetzung_sek: o.schaetzung_sek ?? null,
+      wiederkehr: o.wiederkehr || '', checkliste: o.checkliste || [],
+      created_at, updated_at: created_at, reihenfolge: nrBy[pid],
     });
     let von = 'backlog';
-    for (const step of chain) {
-      const at = daysAgo(step.day);
-      data.transitions.push({
-        id: uid(), ticket_id: ticket.id, feld: 'status', von, nach: step.status, at, by: MOVER,
-      });
-      if (step.status === STATUS_START && ticket.started_at == null) ticket.started_at = at;
-      if (step.status === STATUS_DONE) ticket.completed_at = at;
-      else if (von === STATUS_DONE) ticket.completed_at = null; // Parität zu moveTicket (Wieder-Eröffnung)
-      ticket.status = step.status;
-      ticket.updated_at = at;
-      von = step.status;
+    for (const s of (o.chain || [])) {
+      const at = daysAgo(s.day);
+      data.transitions.push({ id: uid(), ticket_id: t.id, feld: 'status', von, nach: s.status, at, by: MOVER });
+      if (s.status === STATUS_START && t.started_at == null) t.started_at = at;
+      if (s.status === STATUS_DONE) t.completed_at = at; else if (von === STATUS_DONE) t.completed_at = null;
+      t.status = s.status; t.updated_at = at; von = s.status;
     }
-    data.tickets.push(ticket);
-    return ticket;
+    data.tickets.push(t);
+    return t;
   }
+  const ck = (...items) => items.map(x => ({ id: uid(), text: x[0], erledigt: !!x[1] }));
+  const wl = (tid, h, dayN, kommentar) => data.worklogs.push({ id: uid(), ticket_id: tid, sekunden: Math.round(h * 3600), started_at: day(dayN), kommentar, by: MOVER, created_at: daysAgo(dayN) });
+  const km = (tid, text, dayN, by) => data.kommentare.push({ id: uid(), ticket_id: tid, text, by: by || MOVER, created_at: daysAgo(dayN) });
 
-  // Demo-Tickets — teils an Teams geroutet + mit Bereich/Kunde, damit Routing, Bereich-Board
-  // und Verknüpfungen sofort sichtbar sind. „Login mit 2FA" geht bewusst OHNE Bereich an Technik
-  // (= offen, Triage durch das Team nötig). „Newsletter" bleibt ungeroutet (Backlog).
-  addTicket({ typ: 'story', titel: 'Newsletter-Anmeldung', beschreibung: 'Double-Opt-in einbauen.',
-    prioritaet: 'niedrig', labels: ['marketing'] }); // bleibt backlog, ungeroutet
-  addTicket({ typ: 'aufgabe', titel: 'Kontaktformular umbauen', zustaendig: 'A. Berger',
-    team_id: teamCS.id, kategorie: 'Sonstiges',
-    chain: [{ status: 'todo', day: 8 }] });
-  const t3 = addTicket({ typ: 'aufgabe', titel: 'Login mit 2FA', prioritaet: 'hoch',
-    zustaendig: 'T. Klein', labels: ['auth', 'security'], sprint_id: sprint.id,
-    team_id: teamTech.id, kategorie: '',   // an Technik geroutet, Bereich noch offen
-    chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 5 }] });
-  const t4 = addTicket({ typ: 'bug', titel: 'Warenkorb verliert Artikel', prioritaet: 'hoch',
-    zustaendig: 'A. Berger', labels: ['shop'], sprint_id: sprint.id,
-    team_id: teamTech.id, kategorie: 'Datenbank', kunde_id: kMustermann,
-    chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 6 }, { status: 'review', day: 1 }] });
-  const t5 = addTicket({ typ: 'aufgabe', titel: 'SSL-Zertifikat erneuern', zustaendig: 'T. Klein',
-    sprint_id: sprint.id, team_id: teamTech.id, kategorie: 'VPS', kunde_id: kCafe,
-    chain: [{ status: 'todo', day: 14 }, { status: 'in_arbeit', day: 12 }, { status: 'erledigt', day: 11 }] });
-  addTicket({ typ: 'bug', titel: 'Mobile-Menü klemmt', prioritaet: 'hoch', zustaendig: 'A. Berger',
-    labels: ['frontend', 'mobile'], team_id: teamTech.id, kategorie: 'Netzwerk',
-    chain: [{ status: 'todo', day: 7 }, { status: 'in_arbeit', day: 4 }, { status: 'blockiert', day: 2 }] });
+  // WEB · Sprint 24 (aktiv)
+  const tWarenkorb = addTicket({ projekt_id: pWeb.id, typ: 'bug', titel: 'Warenkorb verliert Artikel', prioritaet: 'hoch', zustaendig: 'S. Wagner', labels: ['shop', 'kritisch'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: 'Datenbank', kunde_id: kMust, faellig: day(1), betrag: 2400, schaetzung_sek: 8 * 3600, createdDay: 12, checkliste: ck(['Reproduziert', true], ['Ursache (Session-Cache)', true], ['Fix + Test', false]), chain: [{ status: 'todo', day: 10 }, { status: 'in_arbeit', day: 6 }, { status: 'review', day: 1 }] });
+  const tLogin = addTicket({ projekt_id: pWeb.id, typ: 'aufgabe', titel: 'Login mit 2FA', prioritaet: 'hoch', zustaendig: 'T. Klein', labels: ['auth', 'security'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: '', schaetzung_sek: 10 * 3600, createdDay: 11, chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 5 }] });
+  const tMobile = addTicket({ projekt_id: pWeb.id, typ: 'bug', titel: 'Mobile-Menü klemmt', prioritaet: 'mittel', zustaendig: 'R. Yilmaz', labels: ['frontend', 'mobile'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: 'Frontend', faellig: day(2), createdDay: 9, chain: [{ status: 'todo', day: 7 }, { status: 'in_arbeit', day: 3 }] });
+  addTicket({ projekt_id: pWeb.id, typ: 'story', titel: 'Newsletter Double-Opt-in', prioritaet: 'niedrig', zustaendig: 'M. Schmidt', labels: ['marketing'], sprint_id: sWeb24.id, team_id: tCS.id, kategorie: 'Sonstiges', createdDay: 8, chain: [{ status: 'todo', day: 6 }] });
+  const tBild = addTicket({ projekt_id: pWeb.id, typ: 'aufgabe', titel: 'Bildkomprimierung (WebP)', prioritaet: 'mittel', zustaendig: 'S. Wagner', labels: ['performance'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: 'API', createdDay: 7, chain: [{ status: 'todo', day: 5 }] });
+  // WEB · Sprint 23 (abgeschlossen)
+  const tCheckout = addTicket({ projekt_id: pWeb.id, typ: 'bug', titel: 'Checkout-Fehler auf iOS', prioritaet: 'hoch', zustaendig: 'T. Klein', labels: ['shop', 'ios'], sprint_id: sWeb23.id, team_id: tTech.id, kategorie: 'Frontend', createdDay: 27, chain: [{ status: 'todo', day: 26 }, { status: 'in_arbeit', day: 24 }, { status: 'review', day: 20 }, { status: 'erledigt', day: 18 }] });
+  const tCookie = addTicket({ projekt_id: pWeb.id, typ: 'aufgabe', titel: 'Cookie-Banner (DSGVO)', prioritaet: 'mittel', zustaendig: 'A. Berger', labels: ['legal'], sprint_id: sWeb23.id, team_id: tCS.id, kategorie: 'Vertrag', createdDay: 26, chain: [{ status: 'todo', day: 25 }, { status: 'in_arbeit', day: 23 }, { status: 'erledigt', day: 16 }] });
+  // WEB · Backlog
+  addTicket({ projekt_id: pWeb.id, typ: 'story', titel: 'Dark Mode', prioritaet: 'niedrig', labels: ['frontend'], createdDay: 15 });
+  addTicket({ projekt_id: pWeb.id, typ: 'aufgabe', titel: 'SEO-Grundoptimierung', prioritaet: 'niedrig', zustaendig: 'M. Schmidt', createdDay: 14 });
 
-  const wl = (ticket_id, sekunden, day, kommentar) => data.worklogs.push({
-    id: uid(), ticket_id, sekunden, started_at: daysAgo(day), kommentar, by: MOVER, created_at: daysAgo(day),
-  });
-  wl(t3.id, 2 * 3600, 5, 'Auth-Flow aufgesetzt');
-  wl(t3.id, Math.round(1.5 * 3600), 4, '2FA per TOTP integriert');
-  wl(t4.id, 3 * 3600, 3, 'Reproduziert + Ursache eingegrenzt');
-  wl(t5.id, 1 * 3600, 11, 'Zertifikat installiert & geprüft');
+  // APP · App Sprint 5 (aktiv)
+  const tPush = addTicket({ projekt_id: pApp.id, typ: 'bug', titel: 'Push-Benachrichtigungen kommen nicht an', prioritaet: 'hoch', zustaendig: 'R. Yilmaz', labels: ['mobile'], sprint_id: sApp5.id, team_id: tTech.id, kategorie: 'Netzwerk', kunde_id: kNord, faellig: day(0), betrag: 1800, schaetzung_sek: 6 * 3600, createdDay: 6, chain: [{ status: 'todo', day: 5 }, { status: 'in_arbeit', day: 2 }] });
+  const tCrash = addTicket({ projekt_id: pApp.id, typ: 'bug', titel: 'Crash beim Login (Android 14)', prioritaet: 'hoch', zustaendig: 'S. Wagner', labels: ['mobile', 'kritisch'], sprint_id: sApp5.id, team_id: tTech.id, kategorie: '', createdDay: 5, chain: [{ status: 'todo', day: 4 }, { status: 'blockiert', day: 1 }] });
+  addTicket({ projekt_id: pApp.id, typ: 'aufgabe', titel: 'Onboarding-Screens', prioritaet: 'mittel', zustaendig: 'M. Schmidt', sprint_id: sApp5.id, team_id: tCS.id, kategorie: 'Onboarding', kunde_id: kAlp, createdDay: 5, checkliste: ck(['Texte final', true], ['Illustrationen', false], ['Übersetzungen', false]), chain: [{ status: 'todo', day: 3 }] });
+  addTicket({ projekt_id: pApp.id, typ: 'story', titel: 'Offline-Modus', prioritaet: 'mittel', zustaendig: 'T. Klein', sprint_id: sApp5.id, team_id: tTech.id, kategorie: 'API', schaetzung_sek: 16 * 3600, createdDay: 4, chain: [{ status: 'todo', day: 2 }] });
+  // APP · Backlog
+  addTicket({ projekt_id: pApp.id, typ: 'aufgabe', titel: 'App-Store-Screenshots', prioritaet: 'niedrig', zustaendig: 'J. Brandt', team_id: tVer.id, kategorie: 'Demo', createdDay: 10 });
 
-  // Demo-Kunden (integriertes Kunden-Modul). Klar als „(Demo)" markiert, löschbar.
-  const day = n => daysAgo(n).slice(0, 10);
+  // ERP · ERP Kickoff (geplant)
+  const tSap = addTicket({ projekt_id: pErp.id, typ: 'aufgabe', titel: 'SAP-Schnittstelle spezifizieren', prioritaet: 'hoch', zustaendig: 'A. Berger', labels: ['integration'], sprint_id: sErpK.id, team_id: tTech.id, kategorie: 'API', kunde_id: kMust, faellig: day(-5), betrag: 9500, createdDay: 6, chain: [{ status: 'todo', day: 3 }] });
+  addTicket({ projekt_id: pErp.id, typ: 'aufgabe', titel: 'Datenmodell abstimmen', prioritaet: 'mittel', zustaendig: 'S. Wagner', sprint_id: sErpK.id, team_id: tTech.id, kategorie: 'Datenbank', kunde_id: kMust, createdDay: 5 });
+  addTicket({ projekt_id: pErp.id, typ: 'story', titel: 'Rollen & Rechte', prioritaet: 'mittel', createdDay: 8 });
+
+  // Übergreifend: Vertrieb / CS / Wartung
+  addTicket({ projekt_id: pWeb.id, typ: 'aufgabe', titel: 'Angebot Alpenhof erstellen', prioritaet: 'hoch', zustaendig: 'J. Brandt', team_id: tVer.id, kategorie: 'Angebote', kunde_id: kAlp, faellig: day(1), betrag: 4500, createdDay: 4, chain: [{ status: 'todo', day: 3 }] });
+  addTicket({ projekt_id: pWeb.id, typ: 'aufgabe', titel: 'Schulung Café-Team', prioritaet: 'mittel', zustaendig: 'L. Hofer', team_id: tCS.id, kategorie: 'Schulung', kunde_id: kCafe, faellig: day(-3), createdDay: 5, chain: [{ status: 'todo', day: 4 }] });
+  const tWart = addTicket({ projekt_id: pErp.id, typ: 'aufgabe', titel: 'Monatliche Server-Wartung', prioritaet: 'mittel', zustaendig: 'T. Klein', team_id: tTech.id, kategorie: 'VPS', wiederkehr: 'monatlich', faellig: day(-6), createdDay: 30, checkliste: ck(['Backups prüfen', false], ['Updates einspielen', false], ['Monitoring sichten', false]) });
+  const tVpn = addTicket({ projekt_id: pApp.id, typ: 'bug', titel: 'VPN-Verbindung instabil', prioritaet: 'hoch', zustaendig: 'R. Yilmaz', team_id: tTech.id, kategorie: 'Netzwerk', kunde_id: kTech, createdDay: 9, chain: [{ status: 'todo', day: 8 }, { status: 'in_arbeit', day: 5 }, { status: 'blockiert', day: 2 }] });
+  addTicket({ projekt_id: pErp.id, typ: 'aufgabe', titel: 'Rechnung Nordsee Q2', prioritaet: 'mittel', zustaendig: 'A. Berger', team_id: tCS.id, kategorie: 'Vertrag', kunde_id: kNord, createdDay: 22, chain: [{ status: 'todo', day: 20 }, { status: 'in_arbeit', day: 18 }, { status: 'erledigt', day: 15 }] });
+
+  // Abhängigkeiten (Blocker)
+  tCrash.blockiert_von = [tPush.id];   // Crash hängt am Push-Fix
+  tBild.blockiert_von = [tLogin.id];
+
+  // Worklogs (gebuchte Zeit für Reports)
+  wl(tWarenkorb.id, 3, 6, 'Reproduziert + Ursache eingegrenzt'); wl(tWarenkorb.id, 2, 1, 'Fix begonnen');
+  wl(tLogin.id, 2, 5, 'Auth-Flow aufgesetzt'); wl(tLogin.id, 1.5, 2, 'TOTP integriert');
+  wl(tCheckout.id, 4, 22, 'Debugging iOS'); wl(tCheckout.id, 2, 19, 'Fix + Regressionstest');
+  wl(tCookie.id, 3, 20, 'Consent-Tool eingebaut');
+  wl(tPush.id, 2.5, 2, 'APNs-Token-Handling geprüft');
+  wl(tWart.id, 1, 30, 'Letzte Wartung dokumentiert');
+
+  // Kommentare
+  km(tWarenkorb.id, 'Tritt nur bei Gast-Checkout auf. **Session-Cache** verdächtig.', 5, 'S. Wagner');
+  km(tWarenkorb.id, 'Mit Kunde Mustermann Rücksprache gehalten – hohe Prio.', 2, 'A. Berger');
+  km(tLogin.id, 'TOTP via `otplib`. Recovery-Codes folgen.', 4, 'T. Klein');
+  km(tPush.id, 'Firebase-Konfig vom Kunden steht noch aus.', 1, 'R. Yilmaz');
+  km(tCrash.id, 'Wartet auf Push-Fix (Blocker).', 1, 'S. Wagner');
+
+  // --- Kunden ---
+  const qa = (frage, antwort) => ({ frage, antwort });
   data.kunden = [
-    { id: kMustermann, nr: '1', kunde: 'Mustermann Logistik (Demo)', verantwortlich: 'A. Berger',
-      status: 'umsetzung', ap: 'Frau Schulz', kanal: '+49 30 23125 456', letzter: day(7), naechster: day(-2),
-      sw: 'einrichtung', importer: 'arbeit', bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog',
-      prio: 'hoch', erp: 'SAP', land: 'DE', notizen: 'Demo – jederzeit löschbar.', userstory: 'US-204 Wareneingang',
+    { id: kMust, nr: '1', kunde: 'Mustermann Logistik GmbH', verantwortlich: 'A. Berger', status: 'umsetzung',
+      ap: 'Frau Schulz', kanal: '+49 30 23125 560', letzter: day(10), naechster: day(3), sw: 'einrichtung', importer: 'arbeit',
+      bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog', prio: 'hoch', erp: 'SAP', land: 'DE',
+      notizen: 'Rollout Lagersystem + ERP-Anbindung. Wichtigster Kunde.', userstory: 'US-204 Wareneingang automatisieren',
       gespraeche: [
-        { id: uid(), datum: day(7), kanal: 'telefon', text: 'Kick-off zur Lagersystem-Anbindung.' },
-        { id: uid(), datum: day(0), kanal: 'teams', text: 'Status-Call: Import-Konfiguration zu 70 % fertig.' },
+        { id: uid(), datum: day(10), kanal: 'telefon', text: 'Kick-off Lagersystem-Anbindung.' },
+        { id: uid(), datum: day(3), kanal: 'teams', text: 'Status: Import-Konfiguration zu 70 % fertig.' },
+        { id: uid(), datum: day(1), kanal: 'email', text: 'Offene Punkte vor Go-Live.', qa: [qa('Wann Testdaten?', 'Bis Freitag'), qa('Wer macht Abnahme?', '')] },
       ],
-      todos: [
-        { id: uid(), text: 'Mapping-Dokument einholen', erledigt: true },
-        { id: uid(), text: 'Chargen-Nummern-Logik umsetzen', erledigt: false },
-      ],
-    },
-    { id: kCafe, nr: '2', kunde: 'Café Sonnenschein (Demo)', verantwortlich: 'T. Klein',
-      status: 'onboarding', ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(5), naechster: day(-1),
-      sw: 'nicht', importer: 'offen', bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT',
-      notizen: 'Demo – Reservierungstool gewünscht.', userstory: '',
-      gespraeche: [
-        { id: uid(), datum: day(5), kanal: 'email', text: 'Anforderungsanalyse Reservierungstool angefragt.' },
-      ],
-      todos: [
-        { id: uid(), text: 'Onboarding-Workshop terminieren', erledigt: false },
-      ],
-    },
+      todos: [{ id: uid(), text: 'Mapping-Dokument einholen', erledigt: true, faellig: day(4) }, { id: uid(), text: 'Chargen-Logik umsetzen', erledigt: false, faellig: day(-2) }] },
+    { id: kCafe, nr: '2', kunde: 'Café Sonnenschein', verantwortlich: 'M. Schmidt', status: 'onboarding',
+      ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(5), naechster: day(0), sw: 'nicht', importer: 'offen',
+      bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT', notizen: 'Reservierungstool gewünscht.', userstory: '',
+      gespraeche: [{ id: uid(), datum: day(5), kanal: 'email', text: 'Anforderungsanalyse Reservierungstool.' }],
+      todos: [{ id: uid(), text: 'Onboarding-Workshop terminieren', erledigt: false, faellig: day(0) }] },
+    { id: kNord, nr: '3', kunde: 'Nordsee Reederei AG', verantwortlich: 'A. Berger', status: 'live',
+      ap: 'Herr Petersen', kanal: '+49 40 66969 877', letzter: day(20), naechster: day(-6), sw: 'live', importer: 'fertig',
+      bpmn: 'fertig', lagerort: '\\\\nas\\nordsee', prio: 'mittel', erp: 'MS Dynamics', land: 'DE',
+      notizen: 'Live seit Q1. Wartungsvertrag aktiv.', userstory: 'US-310 Frachtpapiere',
+      gespraeche: [{ id: uid(), datum: day(20), kanal: 'vor-ort', text: 'Quartals-Review, sehr zufrieden.' }],
+      todos: [{ id: uid(), text: 'Wartungsbericht senden', erledigt: false, faellig: day(-6) }] },
+    { id: kAlp, nr: '4', kunde: 'Alpenhof Hotels GmbH', verantwortlich: 'L. Hofer', status: 'umsetzung',
+      ap: 'Frau Gruber', kanal: 'gruber@alpenhof.example', letzter: day(4), naechster: day(-2), sw: 'einrichtung', importer: 'arbeit',
+      bpmn: 'in-arbeit', lagerort: '', prio: 'hoch', erp: 'protel', land: 'AT', notizen: 'App-Onboarding + Angebot offen.', userstory: 'US-141 Gäste-App',
+      gespraeche: [{ id: uid(), datum: day(4), kanal: 'teams', text: 'App-Screens abgestimmt; Angebot angefragt.' }],
+      todos: [{ id: uid(), text: 'Angebot finalisieren', erledigt: false, faellig: day(1) }] },
+    { id: kTech, nr: '5', kunde: 'TechParts24 GmbH', verantwortlich: 'R. Yilmaz', status: 'onhold',
+      ap: 'Herr Vogel', kanal: '+49 89 99998 566', letzter: day(40), naechster: '', sw: 'einrichtung', importer: 'offen',
+      bpmn: 'offen', lagerort: '', prio: 'niedrig', erp: 'Sage', land: 'DE', notizen: 'Pausiert bis Budgetfreigabe Q3.', userstory: '',
+      gespraeche: [{ id: uid(), datum: day(40), kanal: 'telefon', text: 'Projekt vorerst on hold (Budget).' }],
+      todos: [{ id: uid(), text: 'Im Juli nachfassen', erledigt: false, faellig: day(-20) }] },
+    { id: kMeyer, nr: '6', kunde: 'Dr. Meyer Praxis', verantwortlich: 'M. Schmidt', status: 'test',
+      ap: 'Dr. Meyer', kanal: 'praxis@meyer.example', letzter: day(1), naechster: day(-9), sw: 'einrichtung', importer: 'arbeit',
+      bpmn: 'fertig', lagerort: '', prio: 'mittel', erp: 'keins', land: 'DE', notizen: 'Testphase Terminbuchung.', userstory: 'US-077 Online-Termine',
+      gespraeche: [{ id: uid(), datum: day(1), kanal: 'email', text: 'Testzugang bereitgestellt.' }],
+      todos: [{ id: uid(), text: 'Feedback Testphase einholen', erledigt: false, faellig: day(-9) }] },
   ];
 
-  // Demo-Personen: A. Berger (CS + Technik), T. Klein (Technik), C. Sommer (NUR Customer Success →
-  // demonstriert die reduzierte Maske, wenn ein Nicht-Technik-Mitglied an Technik routet).
-  data.personen = [
-    { id: uid(), name: 'A. Berger', email: '', aktiv: true, teams: [teamCS.id, teamTech.id], created_at: daysAgo(30) },
-    { id: uid(), name: 'T. Klein', email: '', aktiv: true, teams: [teamTech.id], created_at: daysAgo(30) },
-    { id: uid(), name: 'C. Sommer', email: '', aktiv: true, teams: [teamCS.id], created_at: daysAgo(30) },
+  // --- Vorlagen ---
+  data.vorlagen = [
+    { id: uid(), name: 'Standard-Bug', vorlage: { typ: 'bug', prioritaet: 'hoch', team_id: tTech.id, kategorie: '', labels: ['bug'], beschreibung: 'Schritte zur Reproduktion:\n1.\n2.\n\nErwartet:\nTatsächlich:', checkliste: [{ text: 'Reproduziert' }, { text: 'Ursache gefunden' }, { text: 'Fix + Test' }] }, created_at: daysAgo(60) },
+    { id: uid(), name: 'Kunden-Onboarding', vorlage: { typ: 'aufgabe', prioritaet: 'mittel', team_id: tCS.id, kategorie: 'Onboarding', labels: ['onboarding'], beschreibung: 'Onboarding-Schritte für Neukunden.', checkliste: [{ text: 'Kick-off-Termin' }, { text: 'Zugänge anlegen' }, { text: 'Schulung planen' }, { text: 'Go-Live-Check' }] }, created_at: daysAgo(60) },
   ];
 
-  write(data);
+  return data;
 }
 
 seedDemoIfFirstStart();

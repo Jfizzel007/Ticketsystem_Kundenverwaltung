@@ -10,12 +10,18 @@ export async function run() {
   const reset = () => mem.clear();
   const proj = async () => (await S.saveProjekt({ key: 'WEB', name: 'Web' }));
 
-  // --- Seed (Erst-Start) ---
-  t.ok('seed: ≥1 Projekt', (await S.listProjekte()).length >= 1);
-  t.ok('seed: 2 Teams', (await S.listTeams()).length === 2);
-  t.ok('seed: 3 Personen', (await S.listPersonen()).length === 3);
-  t.ok('seed: 2 Kunden', (await S.listKunden()).length === 2);
-  t.ok('seed: 6 Tickets', (await S.listTickets()).length === 6);
+  // --- Seed (Erst-Start) — robuste Schwellen + Schlüssel-Entitäten ---
+  const sdProj = await S.listProjekte(), sdSpr = await S.listSprints(), sdTeams = await S.listTeams();
+  const sdPers = await S.listPersonen(), sdKun = await S.listKunden(), sdTick = await S.listTickets(), sdVor = await S.listVorlagen();
+  const techId = (sdTeams.find(x => x.name === 'Technik') || {}).id;
+  t.ok('seed: ≥3 Projekte', sdProj.length >= 3);
+  t.ok('seed: ≥3 Sprints', sdSpr.length >= 3);
+  t.ok('seed: ≥3 Teams inkl. Technik', !!techId && sdTeams.length >= 3);
+  t.ok('seed: ≥6 Personen inkl. A. Berger + C. Sommer', sdPers.length >= 6 && ['A. Berger', 'C. Sommer'].every(n => sdPers.some(p => p.name === n)));
+  t.ok('seed: ≥6 Kunden', sdKun.length >= 6);
+  t.ok('seed: ≥15 Tickets', sdTick.length >= 15);
+  t.ok('seed: ≥1 Vorlage', sdVor.length >= 1);
+  t.ok('seed: Technik-Ticket mit offener Kategorie vorhanden', sdTick.some(x => x.kategorie === '' && x.team_id === techId));
 
   // --- Projekte ---
   reset();
