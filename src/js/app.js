@@ -1919,16 +1919,23 @@ function wire() {
 
 async function init() {
   initThemes();
-  await load();
-  await initKunden();   // Kunden-Modul: Filter-Optionen + Events einmalig verdrahten
-  setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
-  setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
-  fillFilters();
-  fillZustaendigList();   // Zuständig-Vorschläge auch für Bulk-Feld ab Start verfügbar
-  fillCurrentUserSelect();
-  fillViewSelect('');
-  wire();
-  showView('tickets');
+  // Robustheit: Ein Fehler beim Laden/Teil-Init darf NICHT die Klick-Verdrahtung (wire())
+  // verhindern — sonst ist die ganze App „tot" (nichts anklickbar). Daher gekapselt.
+  try {
+    await load();
+    await initKunden();   // Kunden-Modul: Filter-Optionen + Events einmalig verdrahten
+    setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
+    setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
+    fillFilters();
+    fillZustaendigList();   // Zuständig-Vorschläge auch für Bulk-Feld ab Start verfügbar
+    fillCurrentUserSelect();
+    fillViewSelect('');
+  } catch (e) {
+    console.error('Init teilweise fehlgeschlagen — App bleibt bedienbar:', e);
+    try { toast('Initialisierung unvollständig — bitte Seite neu laden (Strg+F5).'); } catch {}
+  }
+  wire();   // IMMER verdrahten → App bleibt in jedem Fall bedienbar
+  try { showView('tickets'); } catch (e) { console.error(e); }
 }
 
 init();

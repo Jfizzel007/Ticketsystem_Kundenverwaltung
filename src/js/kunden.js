@@ -1027,9 +1027,11 @@ export async function initKunden() {
     STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
   ['ksearch', 'kfStatus', 'kfVer', 'kfLand'].forEach(id => $(id).addEventListener('input', renderCards));
   // Kundenübersicht (Tabellen-Reiter)
-  $('klSearch').addEventListener('input', renderKundenliste);
-  $('klStatus').addEventListener('change', renderKundenliste);
-  $('klAddBtn').onclick = () => openModal(null);
+  // Null-sicher: falls eine ältere index.html (Cache) den Tabellen-Reiter noch nicht hat,
+  // soll initKunden NICHT abbrechen (sonst bricht die ganze App-Verdrahtung).
+  const klSearch = $('klSearch'); if (klSearch) klSearch.addEventListener('input', renderKundenliste);
+  const klStatus = $('klStatus'); if (klStatus) klStatus.addEventListener('change', renderKundenliste);
+  const klAddBtn = $('klAddBtn'); if (klAddBtn) klAddBtn.onclick = () => openModal(null);
   $('kfSort').onchange = () => { sortKey = $('kfSort').value; renderCards(); };
   $('ksortDir').onclick = () => { sortDir *= -1; $('ksortDir').textContent = sortDir > 0 ? '↑' : '↓'; renderCards(); };
   $('kprivBtn').onclick = togglePrivacy;
