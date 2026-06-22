@@ -235,11 +235,61 @@ function renderCards() {
 }
 
 // --- Kundenübersicht (eigener Reiter: Tabelle aller Kunden) -------------------
+// Spalten der Kundentabelle: alle Stammdaten, zusätzlich die Ampel.
 let sortKeyL = 'nr', sortDirL = 1;
 const KL_COLS = [
-  ['nr', 'NR'], ['kunde', 'Kunde'], ['ampel', 'Ampel'], ['status', 'Status'],
-  ['verantwortlich', 'Verantwortlich'], ['land', 'Land'], ['naechster', 'Nächster Termin'],
+  { k: 'nr',             l: 'Nr',                  cls: 'mono' },
+  { k: 'kunde',          l: 'Kunde',               cls: 'kl-name' },
+  { k: 'ampel',          l: 'Ampel' },
+  { k: 'verantwortlich', l: 'Verantwortlicher' },
+  { k: 'status',         l: 'Status' },
+  { k: 'ap',             l: 'Ap beim Kunden' },
+  { k: 'kanal',          l: 'Kanal' },
+  { k: 'letzter',        l: 'Letzter Kontakt',     cls: 'mono' },
+  { k: 'naechster',      l: 'Nächster Termin',     cls: 'mono' },
+  { k: 'sw',             l: 'Status Software-Instanz' },
+  { k: 'importer',       l: 'Importer' },
+  { k: 'bpmn',           l: 'BPMN erstellt' },
+  { k: 'lagerort',       l: 'Lagerort Daten',      cls: 'kl-trunc' },
+  { k: 'notizenprio',    l: 'Notizen/Prio',        cls: 'kl-trunc' },
+  { k: 'erp',            l: 'ERP' },
+  { k: 'land',           l: 'Land' },
+  { k: 'userstory',      l: 'UserStoryTask',       cls: 'kl-trunc' },
 ];
+const setRank = (arr, id) => { const i = arr.findIndex(x => x.id === id); return i < 0 ? 99 : i; };
+
+// Eine Zelle rendern (Pills/Datum/Prio + Spezialfälle Ampel & kombinierte Notizen/Prio-Spalte).
+function klCell(k, key) {
+  if (key === 'ampel') { const a = ampelOf(k.ampel); return a ? `${ampelDot(k.ampel)}${esc(a.label)}` : dash; }
+  if (key === 'notizenprio') {
+    const n = (k.notizen || '').trim();
+    return prioPill(k.prio) + (n ? ` <span class="kl-sub">${esc(n)}</span>` : '');
+  }
+  const c = COLS.find(x => x.k === key);
+  const v = k[key];
+  if (c && c.pill) return pill(c.pill, v);
+  if (c && c.date) return v ? fmtD(v) : dash;
+  return esc(v) || dash;
+}
+
+function klSortCompare(a, b) {
+  const key = sortKeyL; let r;
+  if (key === 'nr') r = (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0);
+  else if (key === 'ampel') r = ampelRank(a.ampel) - ampelRank(b.ampel);
+  else if (key === 'status') r = setRank(STATUS, a.status) - setRank(STATUS, b.status);
+  else if (key === 'sw') r = setRank(SW, a.sw) - setRank(SW, b.sw);
+  else if (key === 'importer') r = setRank(PROG, a.importer) - setRank(PROG, b.importer);
+  else if (key === 'bpmn') r = setRank(PROG, a.bpmn) - setRank(PROG, b.bpmn);
+  else if (key === 'notizenprio') r = (PRIO[a.prio]?.rank ?? 9) - (PRIO[b.prio]?.rank ?? 9);
+  else if (key === 'letzter' || key === 'naechster') {
+    const x = a[key] || '', y = b[key] || '';
+    if (x && y) r = x.localeCompare(y);
+    else if (!x && !y) r = 0;
+    else return x ? -1 : 1;   // leere Termine immer hinten (richtungsunabhängig)
+  } else r = String(a[key] ?? '').localeCompare(String(b[key] ?? ''), 'de');
+  return r * sortDirL;
+}
+
 function renderKundenliste() {
   const el = $('kliste');
   if (!el) return;   // Tabellen-View nicht im DOM → nichts tun (z. B. Aufruf aus Karten-View)
@@ -258,39 +308,25 @@ function renderKundenliste() {
     return searchHay(k).includes(q);
   });
   const t = today();
-  rows.sort((a, b) => {
-    let r;
-    if (sortKeyL === 'nr') r = (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0);
-    else if (sortKeyL === 'status') r = statusRank(a.status) - statusRank(b.status);
-    else if (sortKeyL === 'ampel') r = ampelRank(a.ampel) - ampelRank(b.ampel);
-    else if (sortKeyL === 'naechster') {
-      const x = a.naechster || '', y = b.naechster || '';
-      if (x && y) r = x.localeCompare(y);
-      else if (!x && !y) r = 0;
-      else return x ? -1 : 1;   // leere Termine immer hinten
-    } else r = String(a[sortKeyL] ?? '').localeCompare(String(b[sortKeyL] ?? ''), 'de');
-    return r * sortDirL;
-  });
-  const thead = `<thead><tr>${KL_COLS.map(([k, l]) =>
-    `<th data-k="${k}" class="${sortKeyL === k ? 'sorted ' + (sortDirL > 0 ? 'asc' : 'desc') : ''}">${esc(l)}</th>`).join('')}</tr></thead>`;
+  rows.sort(klSortCompare);
+  const thead = `<thead><tr>${KL_COLS.map(c =>
+    `<th data-k="${c.k}" class="${sortKeyL === c.k ? 'sorted ' + (sortDirL > 0 ? 'asc' : 'desc') : ''}">${esc(c.l)}</th>`).join('')}</tr></thead>`;
   let tbody;
   if (!rows.length) {
     tbody = `<tbody><tr><td class="kl-empty" colspan="${KL_COLS.length}">${kunden.length ? 'Keine Treffer — Filter anpassen.' : 'Noch keine Kunden.'}</td></tr></tbody>`;
   } else {
-    tbody = '<tbody>' + rows.map((k, idx) => {
+    tbody = '<tbody>' + rows.map(k => {
       const over = k.naechster && k.naechster < t && k.status !== 'live';
       const masked = privacy && k.id !== revealedId;
-      const name = masked ? `Kunde #${esc(k.nr || (idx + 1))}` : (esc(k.kunde) || '—');
-      const amp = ampelOf(k.ampel);
-      return `<tr data-id="${esc(k.id)}" class="${masked ? 'blur' : ''}">
-        <td class="mono">${esc(k.nr) || '–'}</td>
-        <td class="kl-name">${name}</td>
-        <td>${amp ? `${ampelDot(k.ampel)}${esc(amp.label)}` : '–'}</td>
-        <td>${pill(STATUS, k.status)}</td>
-        <td>${esc(k.verantwortlich) || '–'}</td>
-        <td>${esc(k.land) || '–'}</td>
-        <td class="mono ${over ? 'over' : ''}">${over ? '⚠ ' : ''}${fmtD(k.naechster) || '–'}</td>
-      </tr>`;
+      const tds = KL_COLS.map(c => {
+        let cls = c.cls || '';
+        let html;
+        if (c.k === 'kunde') html = esc(k.kunde) || dash;
+        else if (c.k === 'naechster') { html = (over ? '⚠ ' : '') + (k.naechster ? fmtD(k.naechster) : dash); if (over) cls += ' over'; }
+        else html = klCell(k, c.k);
+        return `<td class="${cls.trim()}" title="${c.k === 'kunde' ? esc(k.kunde) : ''}">${html}</td>`;
+      }).join('');
+      return `<tr data-id="${esc(k.id)}" class="${masked ? 'blur' : ''}">${tds}</tr>`;
     }).join('') + '</tbody>';
   }
   el.innerHTML = thead + tbody;

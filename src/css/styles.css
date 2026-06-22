@@ -235,10 +235,12 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .ktable tbody tr:hover{background:var(--row-hover)}
 .ktable tbody tr:last-child td{border-bottom:none}
 .ktable td.kl-name{font-weight:600;color:var(--ink)}
+.ktable td.kl-trunc{max-width:240px;overflow:hidden;text-overflow:ellipsis}
+.ktable .kl-sub{color:var(--muted);font-size:12.5px}
 .ktable td .ampeldot{margin-left:0;margin-right:6px}
 .ktable td.over{color:var(--red)}
 .ktable .kl-empty{text-align:center;color:var(--muted);padding:34px}
-.ktable tr.blur td.kl-name{filter:blur(5px)}
+.ktable tr.blur td{filter:blur(5px)}
 
 /* Kunden-Timeline (F.1) */
 .ktimeline{display:flex;flex-direction:column}
