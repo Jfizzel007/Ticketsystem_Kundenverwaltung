@@ -95,24 +95,30 @@ function prioPill(id) {
 }
 
 // --- Kunden-Ampel (Aktiv/Risiko/Kritisch) ------------------------------------
-let ampelFilter = '';   // aktiver Ampel-Filter ('' = alle)
+let ampelFilter = '';   // aktiver Ampel-Filter ('' = alle), geteilt von Karten- + Tabellen-View
 const ampelOf = id => AMPEL.find(a => a.id === id) || null;
+const ampelRank = id => ({ rot: 0, gelb: 1, gruen: 2 }[id] ?? 3);   // Sortierung: Kritisch zuerst
 function ampelDot(id) {
   const a = ampelOf(id);
   return a ? `<span class="ampeldot" style="background:${a.color}" title="${esc(a.label)}"></span>` : '';
 }
-// Klickbare Zähl-Leiste (wie Screenshot): pro Ampelfarbe Anzahl; Klick filtert die Karten.
+// Klickbare Zähl-Leiste (wie Screenshot): pro Ampelfarbe Anzahl; Klick filtert beide Kunden-Ansichten.
+// Rendert in ALLE .js-kampel (Karten-View + Tabellen-View), Filterzustand ist gemeinsam.
 function renderAmpelLeiste() {
-  const host = $('kampel');
-  if (!host) return;
-  host.innerHTML = AMPEL.map(a => {
+  const hosts = document.querySelectorAll('.js-kampel');
+  if (!hosts.length) return;
+  const html = AMPEL.map(a => {
     const n = kunden.filter(k => k.ampel === a.id).length;
     return `<button type="button" class="kampel-row${ampelFilter === a.id ? ' active' : ''}" data-ampel="${esc(a.id)}">
       <span class="kampel-dot" style="background:${a.color}"></span><span class="kampel-label">${esc(a.label)}</span><span class="kampel-n">${n}</span></button>`;
   }).join('');
-  host.querySelectorAll('.kampel-row').forEach(b => b.onclick = () => {
-    ampelFilter = (ampelFilter === b.dataset.ampel) ? '' : b.dataset.ampel;
-    renderCards();
+  hosts.forEach(host => {
+    host.innerHTML = html;
+    host.querySelectorAll('.kampel-row').forEach(b => b.onclick = () => {
+      ampelFilter = (ampelFilter === b.dataset.ampel) ? '' : b.dataset.ampel;
+      renderCards();
+      renderKundenliste();
+    });
   });
 }
 
@@ -226,6 +232,90 @@ function renderCards() {
     revealedId = null;
     renderCards();
   });
+}
+
+// --- Kundenübersicht (eigener Reiter: Tabelle aller Kunden) -------------------
+let sortKeyL = 'nr', sortDirL = 1;
+const KL_COLS = [
+  ['nr', 'NR'], ['kunde', 'Kunde'], ['ampel', 'Ampel'], ['status', 'Status'],
+  ['verantwortlich', 'Verantwortlich'], ['land', 'Land'], ['naechster', 'Nächster Termin'],
+];
+function renderKundenliste() {
+  const el = $('kliste');
+  if (!el) return;   // Tabellen-View nicht im DOM → nichts tun (z. B. Aufruf aus Karten-View)
+  renderAmpelLeiste();
+  const sel = $('klStatus');
+  if (sel && sel.options.length <= 1) {
+    sel.innerHTML = '<option value="">Alle Status</option>' +
+      STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
+  }
+  const q = ($('klSearch').value || '').trim().toLowerCase();
+  const fs = sel ? sel.value : '';
+  const rows = kunden.filter(k => {
+    if (ampelFilter && k.ampel !== ampelFilter) return false;
+    if (fs && k.status !== fs) return false;
+    if (!q) return true;
+    return searchHay(k).includes(q);
+  });
+  const t = today();
+  rows.sort((a, b) => {
+    let r;
+    if (sortKeyL === 'nr') r = (parseInt(a.nr) || 0) - (parseInt(b.nr) || 0);
+    else if (sortKeyL === 'status') r = statusRank(a.status) - statusRank(b.status);
+    else if (sortKeyL === 'ampel') r = ampelRank(a.ampel) - ampelRank(b.ampel);
+    else if (sortKeyL === 'naechster') {
+      const x = a.naechster || '', y = b.naechster || '';
+      if (x && y) r = x.localeCompare(y);
+      else if (!x && !y) r = 0;
+      else return x ? -1 : 1;   // leere Termine immer hinten
+    } else r = String(a[sortKeyL] ?? '').localeCompare(String(b[sortKeyL] ?? ''), 'de');
+    return r * sortDirL;
+  });
+  const thead = `<thead><tr>${KL_COLS.map(([k, l]) =>
+    `<th data-k="${k}" class="${sortKeyL === k ? 'sorted ' + (sortDirL > 0 ? 'asc' : 'desc') : ''}">${esc(l)}</th>`).join('')}</tr></thead>`;
+  let tbody;
+  if (!rows.length) {
+    tbody = `<tbody><tr><td class="kl-empty" colspan="${KL_COLS.length}">${kunden.length ? 'Keine Treffer — Filter anpassen.' : 'Noch keine Kunden.'}</td></tr></tbody>`;
+  } else {
+    tbody = '<tbody>' + rows.map((k, idx) => {
+      const over = k.naechster && k.naechster < t && k.status !== 'live';
+      const masked = privacy && k.id !== revealedId;
+      const name = masked ? `Kunde #${esc(k.nr || (idx + 1))}` : (esc(k.kunde) || '—');
+      const amp = ampelOf(k.ampel);
+      return `<tr data-id="${esc(k.id)}" class="${masked ? 'blur' : ''}">
+        <td class="mono">${esc(k.nr) || '–'}</td>
+        <td class="kl-name">${name}</td>
+        <td>${amp ? `${ampelDot(k.ampel)}${esc(amp.label)}` : '–'}</td>
+        <td>${pill(STATUS, k.status)}</td>
+        <td>${esc(k.verantwortlich) || '–'}</td>
+        <td>${esc(k.land) || '–'}</td>
+        <td class="mono ${over ? 'over' : ''}">${over ? '⚠ ' : ''}${fmtD(k.naechster) || '–'}</td>
+      </tr>`;
+    }).join('') + '</tbody>';
+  }
+  el.innerHTML = thead + tbody;
+  el.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => {
+    const k = th.dataset.k;
+    if (sortKeyL === k) sortDirL = -sortDirL; else { sortKeyL = k; sortDirL = 1; }
+    renderKundenliste();
+  });
+  el.querySelectorAll('tbody tr[data-id]').forEach(tr => tr.onclick = () => {
+    const id = tr.dataset.id;
+    if (!privacy) { openKundeSeite(id); return; }
+    if (revealedId === id) openKundeSeite(id);
+    else if (revealedId) toast('Erst die aufgedeckte Zeile erneut antippen');
+    else { revealedId = id; renderKundenliste(); toast('Aufgedeckt — erneut klicken zum Öffnen'); }
+  });
+}
+
+export async function renderKundenuebersicht() {
+  try {
+    await loadKunden();
+    renderKundenliste();
+  } catch (e) {
+    toast('Kunden konnten nicht geladen werden.');
+    console.error(e);
+  }
 }
 
 // --- Kunden-Modal (anlegen/bearbeiten/löschen) -------------------------------
@@ -354,6 +444,7 @@ async function refresh() {
   await loadKunden();
   if (currentKundeId && $('view-kunde').style.display !== 'none') renderKundeSeite();
   else { renderStats(); renderCards(); }
+  renderKundenliste();   // Tabellen-Reiter konsistent halten (rendert auch ausgeblendet)
 }
 
 function kanalLink(v) {
@@ -899,6 +990,10 @@ export async function initKunden() {
   $('kfStatus').innerHTML = '<option value="">Alle Status</option>' +
     STATUS.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
   ['ksearch', 'kfStatus', 'kfVer', 'kfLand'].forEach(id => $(id).addEventListener('input', renderCards));
+  // Kundenübersicht (Tabellen-Reiter)
+  $('klSearch').addEventListener('input', renderKundenliste);
+  $('klStatus').addEventListener('change', renderKundenliste);
+  $('klAddBtn').onclick = () => openModal(null);
   $('kfSort').onchange = () => { sortKey = $('kfSort').value; renderCards(); };
   $('ksortDir').onclick = () => { sortDir *= -1; $('ksortDir').textContent = sortDir > 0 ? '↑' : '↓'; renderCards(); };
   $('kprivBtn').onclick = togglePrivacy;

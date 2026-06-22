@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden, renderHeute, renderTermine, setTicketOpener, setTicketCreator, rerenderDetailIfOpen } from './kunden.js';
+import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
 import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getViews, setViews } from './session.js';
 
@@ -755,6 +755,7 @@ function cmdkActions() {
     { label: 'Reports', sub: 'Ansicht', run: () => showView('reports') },
     { label: 'Kalender', sub: 'Ansicht', run: () => showView('kalender') },
     { label: 'Kunden', sub: 'Ansicht', run: () => showView('kunden') },
+    { label: 'Kundenübersicht', sub: 'Ansicht', run: () => showView('kundenliste') },
     { label: 'Heute', sub: 'Ansicht', run: () => showView('heute') },
     { label: 'Termine', sub: 'Ansicht', run: () => showView('termine') },
     { label: 'Personen verwalten', sub: 'Aktion', run: openPerModal },
@@ -791,6 +792,7 @@ function renderActive() {
   else if (view === 'reports') renderReports();
   else if (view === 'kalender') renderKalender();
   else if (view === 'kunden') renderKunden();   // eigenes Modul (kunden.js)
+  else if (view === 'kundenliste') renderKundenuebersicht();   // Tabellen-Reiter
   else if (view === 'heute') renderHeute();
   else if (view === 'termine') renderTermine();
   else render();
@@ -804,6 +806,7 @@ function showView(v) {
   $('view-reports').style.display = v === 'reports' ? '' : 'none';
   $('view-kalender').style.display = v === 'kalender' ? '' : 'none';
   $('view-kunden').style.display = v === 'kunden' ? '' : 'none';
+  $('view-kundenliste').style.display = v === 'kundenliste' ? '' : 'none';
   $('view-heute').style.display = v === 'heute' ? '' : 'none';
   $('view-termine').style.display = v === 'termine' ? '' : 'none';
   $('view-kunde').style.display = 'none';   // Kunden-Detailseite: nur via Karten-Klick (kunden.js)

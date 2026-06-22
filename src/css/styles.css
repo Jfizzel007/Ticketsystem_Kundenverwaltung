@@ -222,6 +222,24 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .ampeldot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:middle;margin-left:auto;flex:none}
 .crow1 .ampeldot{margin-left:auto}
 
+/* Kundenübersicht (Tabelle) */
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.ktable{width:100%;border-collapse:collapse;font-size:14px}
+.ktable th,.ktable td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.ktable thead th{position:sticky;top:0;background:var(--panel);cursor:pointer;user-select:none;font-weight:600;color:var(--muted);font-size:12.5px;letter-spacing:.02em}
+.ktable thead th:hover{color:var(--ink)}
+.ktable thead th.sorted{color:var(--accent)}
+.ktable thead th.sorted::after{content:" ▲";font-size:10px}
+.ktable thead th.sorted.desc::after{content:" ▼"}
+.ktable tbody tr{cursor:pointer;transition:background .1s}
+.ktable tbody tr:hover{background:var(--row-hover)}
+.ktable tbody tr:last-child td{border-bottom:none}
+.ktable td.kl-name{font-weight:600;color:var(--ink)}
+.ktable td .ampeldot{margin-left:0;margin-right:6px}
+.ktable td.over{color:var(--red)}
+.ktable .kl-empty{text-align:center;color:var(--muted);padding:34px}
+.ktable tr.blur td.kl-name{filter:blur(5px)}
+
 /* Kunden-Timeline (F.1) */
 .ktimeline{display:flex;flex-direction:column}
 .tlrow{display:flex;align-items:baseline;gap:9px;padding:6px 2px;border-bottom:1px solid var(--line-soft);font-size:13px}

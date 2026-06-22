@@ -108,6 +108,42 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     rot.click(); await sleep(100);   // Filter wieder aus
   });
 
+  await step('kundenliste_tabelle', async () => {
+    nav('kundenliste');
+    await waitFor(() => $('view-kundenliste').style.display !== 'none' && document.querySelectorAll('#kliste tbody tr[data-id]').length > 0);
+    const rows = [...document.querySelectorAll('#kliste tbody tr[data-id]')];
+    note('Tabellen-Zeilen: ' + rows.length);
+    assert(rows.length >= 6, 'Zu wenige Zeilen in der Tabelle');
+    assert([...document.querySelectorAll('#kliste tbody .ampeldot')].length >= 1, 'Kein Ampel-Punkt in Tabelle');
+    const thKunde = [...document.querySelectorAll('#kliste th[data-k]')].find(th => th.dataset.k === 'kunde');
+    thKunde.click(); await sleep(120);
+    assert(document.querySelector('#kliste th.sorted'), 'Sortierung nicht markiert');
+    const names = [...document.querySelectorAll('#kliste tbody td.kl-name')].map(td => td.textContent.trim());
+    const sorted = [...names].sort((a, b) => a.localeCompare(b, 'de'));
+    note('alphabetisch ab: ' + names.slice(0, 3).join(' | '));
+    assert(JSON.stringify(names) === JSON.stringify(sorted), 'Tabelle nicht alphabetisch sortiert');
+  });
+
+  await step('kundenliste_zeile_oeffnet', async () => {
+    nav('kundenliste'); await waitFor(() => document.querySelectorAll('#kliste tbody tr[data-id]').length > 0);
+    const row = [...document.querySelectorAll('#kliste tbody tr[data-id]')].find(tr => tr.textContent.includes(KUNDE));
+    assert(row, 'KUNDE-Zeile fehlt');
+    row.click();
+    await waitFor(() => $('view-kunde').style.display !== 'none');
+    note('Detailseite via Tabellenzeile geöffnet');
+    assert($('view-kunde').style.display !== 'none', 'Detailseite nicht geöffnet');
+  });
+
+  await step('klick_echt_pointer', async () => {
+    // Echter Treffer-Test: liegt etwas ueber Nav-Button / Zeile / Filter? (faengt unsichtbare Klick-Blocker)
+    nav('kundenliste'); await waitFor(() => document.querySelectorAll('#kliste tbody tr[data-id]').length > 0);
+    const hit = el => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + Math.min(40, r.width / 2), r.top + r.height / 2); return !!top && (el.contains(top) || top.contains(el) || top === el); };
+    assert(hit(document.querySelector('.nav button[data-view="kundenliste"]')), 'Nav „Kundenübersicht" verdeckt');
+    assert(hit(document.querySelector('#kliste tbody tr[data-id]')), 'Tabellenzeile verdeckt');
+    assert(hit($('klStatus')), 'Status-Filter verdeckt');
+    note('Nav, Zeile und Filter frei klickbar (kein Overlay)');
+  });
+
   await step('heute_termine_render', async () => {
     nav('heute'); await sleep(150); assert($('kheuteBody').innerHTML.length > 0, 'Heute leer');
     nav('termine'); await sleep(150); assert($('ktermList').innerHTML.length >= 0, 'Termine-Fehler');
