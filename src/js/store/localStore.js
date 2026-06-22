@@ -560,7 +560,7 @@ export function buildDemoData() {
   // --- Kunden ---
   const qa = (frage, antwort) => ({ frage, antwort });
   data.kunden = [
-    { id: kMust, nr: '1', kunde: 'Mustermann Logistik GmbH', verantwortlich: 'A. Berger', status: 'umsetzung',
+    { id: kMust, nr: '1', kunde: 'Mustermann Logistik GmbH', verantwortlich: 'A. Berger', status: 'umsetzung', ampel: 'gelb',
       ap: 'Frau Schulz', kanal: '+49 30 23125 560', letzter: day(10), naechster: day(3), sw: 'einrichtung', importer: 'arbeit',
       bpmn: 'fertig', lagerort: '\\\\srv01\\daten\\mlog', prio: 'hoch', erp: 'SAP', land: 'DE',
       notizen: 'Rollout Lagersystem + ERP-Anbindung. Wichtigster Kunde.', userstory: 'US-204 Wareneingang automatisieren',
@@ -570,28 +570,28 @@ export function buildDemoData() {
         { id: uid(), datum: day(1), kanal: 'email', text: 'Offene Punkte vor Go-Live.', qa: [qa('Wann Testdaten?', 'Bis Freitag'), qa('Wer macht Abnahme?', '')] },
       ],
       todos: [{ id: uid(), text: 'Mapping-Dokument einholen', erledigt: true, faellig: day(4) }, { id: uid(), text: 'Chargen-Logik umsetzen', erledigt: false, faellig: day(-2) }] },
-    { id: kCafe, nr: '2', kunde: 'Café Sonnenschein', verantwortlich: 'M. Schmidt', status: 'onboarding',
+    { id: kCafe, nr: '2', kunde: 'Café Sonnenschein', verantwortlich: 'M. Schmidt', status: 'onboarding', ampel: 'gruen',
       ap: 'Tom Klein', kanal: 'tom@sonnenschein.example', letzter: day(5), naechster: day(0), sw: 'nicht', importer: 'offen',
       bpmn: 'offen', lagerort: '', prio: 'mittel', erp: 'Lexware', land: 'AT', notizen: 'Reservierungstool gewünscht.', userstory: '',
       gespraeche: [{ id: uid(), datum: day(5), kanal: 'email', text: 'Anforderungsanalyse Reservierungstool.' }],
       todos: [{ id: uid(), text: 'Onboarding-Workshop terminieren', erledigt: false, faellig: day(0) }] },
-    { id: kNord, nr: '3', kunde: 'Nordsee Reederei AG', verantwortlich: 'A. Berger', status: 'live',
+    { id: kNord, nr: '3', kunde: 'Nordsee Reederei AG', verantwortlich: 'A. Berger', status: 'live', ampel: 'gruen',
       ap: 'Herr Petersen', kanal: '+49 40 66969 877', letzter: day(20), naechster: day(-6), sw: 'live', importer: 'fertig',
       bpmn: 'fertig', lagerort: '\\\\nas\\nordsee', prio: 'mittel', erp: 'MS Dynamics', land: 'DE',
       notizen: 'Live seit Q1. Wartungsvertrag aktiv.', userstory: 'US-310 Frachtpapiere',
       gespraeche: [{ id: uid(), datum: day(20), kanal: 'vor-ort', text: 'Quartals-Review, sehr zufrieden.' }],
       todos: [{ id: uid(), text: 'Wartungsbericht senden', erledigt: false, faellig: day(-6) }] },
-    { id: kAlp, nr: '4', kunde: 'Alpenhof Hotels GmbH', verantwortlich: 'L. Hofer', status: 'umsetzung',
+    { id: kAlp, nr: '4', kunde: 'Alpenhof Hotels GmbH', verantwortlich: 'L. Hofer', status: 'umsetzung', ampel: 'gelb',
       ap: 'Frau Gruber', kanal: 'gruber@alpenhof.example', letzter: day(4), naechster: day(-2), sw: 'einrichtung', importer: 'arbeit',
       bpmn: 'in-arbeit', lagerort: '', prio: 'hoch', erp: 'protel', land: 'AT', notizen: 'App-Onboarding + Angebot offen.', userstory: 'US-141 Gäste-App',
       gespraeche: [{ id: uid(), datum: day(4), kanal: 'teams', text: 'App-Screens abgestimmt; Angebot angefragt.' }],
       todos: [{ id: uid(), text: 'Angebot finalisieren', erledigt: false, faellig: day(1) }] },
-    { id: kTech, nr: '5', kunde: 'TechParts24 GmbH', verantwortlich: 'R. Yilmaz', status: 'onhold',
+    { id: kTech, nr: '5', kunde: 'TechParts24 GmbH', verantwortlich: 'R. Yilmaz', status: 'onhold', ampel: 'rot',
       ap: 'Herr Vogel', kanal: '+49 89 99998 566', letzter: day(40), naechster: '', sw: 'einrichtung', importer: 'offen',
       bpmn: 'offen', lagerort: '', prio: 'niedrig', erp: 'Sage', land: 'DE', notizen: 'Pausiert bis Budgetfreigabe Q3.', userstory: '',
       gespraeche: [{ id: uid(), datum: day(40), kanal: 'telefon', text: 'Projekt vorerst on hold (Budget).' }],
       todos: [{ id: uid(), text: 'Im Juli nachfassen', erledigt: false, faellig: day(-20) }] },
-    { id: kMeyer, nr: '6', kunde: 'Dr. Meyer Praxis', verantwortlich: 'M. Schmidt', status: 'test',
+    { id: kMeyer, nr: '6', kunde: 'Dr. Meyer Praxis', verantwortlich: 'M. Schmidt', status: 'test', ampel: 'gruen',
       ap: 'Dr. Meyer', kanal: 'praxis@meyer.example', letzter: day(1), naechster: day(-9), sw: 'einrichtung', importer: 'arbeit',
       bpmn: 'fertig', lagerort: '', prio: 'mittel', erp: 'keins', land: 'DE', notizen: 'Testphase Terminbuchung.', userstory: 'US-077 Online-Termine',
       gespraeche: [{ id: uid(), datum: day(1), kanal: 'email', text: 'Testzugang bereitgestellt.' }],
@@ -616,6 +616,7 @@ ensureKundeIds();   // Alt-/Importdaten ohne Eintrags-id einmalig migrieren
 // eine stabile `id` hat (id-basiertes Bearbeiten statt fragiler Array-Indizes).
 function normalizeKunde(kunde) {
   const k = { ...kunde };
+  if (k.ampel == null) k.ampel = '';   // Kunden-Ampel (Aktiv/Risiko/Kritisch), '' = nicht gesetzt
   for (const f of KUNDE_LIST_FIELDS) {
     if (!Array.isArray(k[f])) k[f] = [];
     else k[f] = k[f].map(it => (it && it.id) ? it : { ...it, id: uid() });

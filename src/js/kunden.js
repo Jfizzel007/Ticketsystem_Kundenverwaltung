@@ -6,7 +6,7 @@
 // (Stammdaten/inline-Edit, Gesprächsverlauf inkl. Q&A, To-dos).
 
 import * as store from './store/index.js';
-import { STATUS, SW, PROG, PRIO, KANAL, DEFAULTS, COLS, FIELDS, find } from './kundeschema.js';
+import { STATUS, SW, PROG, PRIO, KANAL, AMPEL, DEFAULTS, COLS, FIELDS, find } from './kundeschema.js';
 import { STATUS as TICKET_STATUS } from './schema.js';
 import { ticketKey } from './ticketfilter.js';
 
@@ -94,6 +94,28 @@ function prioPill(id) {
   return `<span class="pill" style="background:${o.soft};color:${o.color}">${esc(o.label)}</span>`;
 }
 
+// --- Kunden-Ampel (Aktiv/Risiko/Kritisch) ------------------------------------
+let ampelFilter = '';   // aktiver Ampel-Filter ('' = alle)
+const ampelOf = id => AMPEL.find(a => a.id === id) || null;
+function ampelDot(id) {
+  const a = ampelOf(id);
+  return a ? `<span class="ampeldot" style="background:${a.color}" title="${esc(a.label)}"></span>` : '';
+}
+// Klickbare Zähl-Leiste (wie Screenshot): pro Ampelfarbe Anzahl; Klick filtert die Karten.
+function renderAmpelLeiste() {
+  const host = $('kampel');
+  if (!host) return;
+  host.innerHTML = AMPEL.map(a => {
+    const n = kunden.filter(k => k.ampel === a.id).length;
+    return `<button type="button" class="kampel-row${ampelFilter === a.id ? ' active' : ''}" data-ampel="${esc(a.id)}">
+      <span class="kampel-dot" style="background:${a.color}"></span><span class="kampel-label">${esc(a.label)}</span><span class="kampel-n">${n}</span></button>`;
+  }).join('');
+  host.querySelectorAll('.kampel-row').forEach(b => b.onclick = () => {
+    ampelFilter = (ampelFilter === b.dataset.ampel) ? '' : b.dataset.ampel;
+    renderCards();
+  });
+}
+
 function renderStats() {
   const t = today();
   const s = [
@@ -147,12 +169,14 @@ function searchHay(k) {
 
 function renderCards() {
   refreshFilters();
+  renderAmpelLeiste();
   const q = $('ksearch').value.trim().toLowerCase();
   const fs = $('kfStatus').value, fv = $('kfVer').value, fl = $('kfLand').value;
   const rows = kunden.filter(k => {
     if (fs && k.status !== fs) return false;
     if (fv && k.verantwortlich !== fv) return false;
     if (fl && k.land !== fl) return false;
+    if (ampelFilter && k.ampel !== ampelFilter) return false;
     if (!q) return true;
     return searchHay(k).includes(q);
   });
@@ -173,7 +197,7 @@ function renderCards() {
     const sub = [k.ap, k.land, k.erp].filter(Boolean).map(esc).join(' · ') || '—';
     return `<div class="card ${masked ? 'blur' : ''} ${revealed ? 'revealed' : ''}" data-id="${esc(k.id)}">
       ${revealed ? '<button class="cardhide" type="button" title="Wieder verbergen">✕</button>' : ''}
-      <div class="crow1">${pill(STATUS, k.status)}${prioPill(k.prio)}</div>
+      <div class="crow1">${pill(STATUS, k.status)}${prioPill(k.prio)}${ampelDot(k.ampel)}</div>
       <h3 class="cname">${name}</h3>
       <div class="csub">${sub}</div>
       <div class="cfacts">
@@ -232,6 +256,7 @@ function openModal(id) {
     F(f).value = k ? (k[f] ?? def) : (f === 'nr' ? nextNr() : def);
     F(f).classList.remove('invalid');
   });
+  F('ampel').value = k ? (k.ampel || '') : '';   // Ampel separat (nicht in FIELDS)
   F('delete').style.visibility = k ? 'visible' : 'hidden';
   $('kov').classList.add('show');
   setTimeout(() => F('kunde').focus(), 50);
@@ -244,6 +269,7 @@ async function saveModal() {
   // Basis = bestehender Kunde (inkl. gespraeche/todos!) → Listen-Felder gehen nicht verloren.
   const o = id ? { ...(kunden.find(x => x.id === id) || { id }) } : {};
   FIELDS.forEach(f => { o[f] = F(f).value.trim ? F(f).value.trim() : F(f).value; });
+  o.ampel = F('ampel').value;   // Ampel separat (nicht in FIELDS)
   if (!o.kunde) { markInvalid('kunde'); F('kunde').focus(); toast('Bitte einen Kundennamen angeben'); return; }
   if (o.letzter && o.naechster && o.naechster < o.letzter) {
     markInvalid('letzter'); markInvalid('naechster');
@@ -480,6 +506,7 @@ function renderKundeSeite() {
   const myTickets = allTickets.filter(tk => tk.kunde_id === k.id);
   const timeline = buildKundeTimeline(k, myTickets);
   const meta = ['№ ' + esc(k.nr)];
+  if (ampelOf(k.ampel)) meta.push(`${ampelDot(k.ampel)} ${esc(ampelOf(k.ampel).label)}`);
   if (k.ap) meta.push(esc(k.ap));
   if (k.land) meta.push(esc(k.land));
   if (k.erp) meta.push(esc(k.erp));

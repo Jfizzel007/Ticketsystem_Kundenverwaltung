@@ -41,3 +41,7 @@ tests/e2e/last-run.log
 .DS_Store
 Thumbs.db
 *.swp
+
+# --- Lokale Excel-/Office-Dateien (keine Kundendaten ins Repo) ---
+*.xlsx
+*.xls

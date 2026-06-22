@@ -19,6 +19,7 @@ export async function run() {
   t.ok('seed: ≥3 Teams inkl. Technik', !!techId && sdTeams.length >= 3);
   t.ok('seed: ≥6 Personen inkl. A. Berger + C. Sommer', sdPers.length >= 6 && ['A. Berger', 'C. Sommer'].every(n => sdPers.some(p => p.name === n)));
   t.ok('seed: ≥6 Kunden', sdKun.length >= 6);
+  t.ok('seed: Ampel belegt (grün/gelb/rot vorhanden)', ['gruen', 'gelb', 'rot'].every(a => sdKun.some(k => k.ampel === a)));
   t.ok('seed: ≥15 Tickets', sdTick.length >= 15);
   t.ok('seed: ≥1 Vorlage', sdVor.length >= 1);
   t.ok('seed: Technik-Ticket mit offener Kategorie vorhanden', sdTick.some(x => x.kategorie === '' && x.team_id === techId));
@@ -111,6 +112,9 @@ export async function run() {
   reset();
   { const k = await S.saveKunde({ kunde: 'Firma', gespraeche: [{ datum: '2026-01-01', text: 'g' }], todos: [{ text: 't', erledigt: false }] });
     t.ok('kunde: nr automatisch', !!k.nr);
+    t.eq('kunde: ampel default leer', k.ampel, '');
+    const ka = await S.saveKunde({ kunde: 'Ampelkunde', ampel: 'rot' });
+    t.eq('kunde: ampel persistiert', (await S.getKunde(ka.id)).ampel, 'rot');
     t.ok('kunde: gespraech-id vergeben', !!k.gespraeche[0].id);
     const u = await S.saveKunde({ ...k, nr: '' });
     t.eq('kunde: nr leerstring → erhalten', u.nr, k.nr);

@@ -44,6 +44,14 @@ export const PRIO = {
   niedrig: { label: 'Niedrig', color: 'var(--green)', soft: 'var(--green-soft)', rank: 2 },
 };
 
+// Kunden-Ampel (zusätzlicher Gesundheits-/Risikostatus, unabhängig vom Projekt-STATUS).
+// Leerer Wert '' = kein Ampel-Status gesetzt.
+export const AMPEL = [
+  { id: 'gruen', label: 'Aktiv',    color: 'var(--green)', soft: 'var(--green-soft)' },
+  { id: 'gelb',  label: 'Risiko',   color: 'var(--amber)', soft: 'var(--amber-soft)' },
+  { id: 'rot',   label: 'Kritisch', color: 'var(--red)',   soft: 'var(--red-soft)' },
+];
+
 // --- Default-Werte je Feld (für „Neuer Kunde") ---
 export const DEFAULTS = {
   status: 'neu',

@@ -43,10 +43,12 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     const before = document.querySelectorAll('#kcards .card').length;
     $('kAddBtn').click(); await waitFor(() => $('kov').classList.contains('show'));
     $('kf_kunde').value = KUNDE; $('kf_verantwortlich').value = 'A. Berger'; $('kf_land').value = 'DE';
+    $('kf_ampel').value = 'rot';   // Kunden-Ampel: Kritisch
     $('kf_save').click(); await waitFor(() => !$('kov').classList.contains('show'));
     await waitFor(() => !!kcard(KUNDE));
-    note(`Kunden ${before} → ${document.querySelectorAll('#kcards .card').length}`);
+    note(`Kunden ${before} → ${document.querySelectorAll('#kcards .card').length}; Ampel=rot gesetzt`);
     assert(kcard(KUNDE), 'Kunde nicht in Übersicht');
+    assert(kcard(KUNDE).querySelector('.ampeldot'), 'Ampel-Dot auf Karte fehlt');
   });
 
   await step('kunde_gespraech_todo', async () => {
@@ -90,6 +92,20 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     $('kprivBtn').click(); await sleep(80);
     note(`Kundenmodus an=${on}, danach aus=${$('kprivBtn').getAttribute('aria-pressed') === 'false'}`);
     assert(on, 'Kundenmodus ließ sich nicht aktivieren');
+  });
+
+  await step('kunde_ampel_leiste', async () => {
+    nav('kunden'); await waitFor(() => $('view-kunden').style.display !== 'none' && document.querySelectorAll('#kampel .kampel-row').length === 3);
+    const rot = [...document.querySelectorAll('#kampel .kampel-row')].find(r => r.dataset.ampel === 'rot');
+    assert(rot, 'Ampel-Leiste fehlt');
+    const n = +rot.querySelector('.kampel-n').textContent;
+    note('Kritisch-Zähler: ' + n);
+    assert(n >= 1, 'Kritisch-Zähler < 1');
+    rot.click(); await sleep(150);   // nach Kritisch filtern
+    const shown = [...document.querySelectorAll('#kcards .card')].length;
+    note('nach Filter „Kritisch": ' + shown + ' Karten');
+    assert(shown === n, 'Ampel-Filter zeigt falsche Anzahl');
+    rot.click(); await sleep(100);   // Filter wieder aus
   });
 
   await step('heute_termine_render', async () => {
