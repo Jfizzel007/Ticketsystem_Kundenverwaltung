@@ -170,6 +170,16 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     note('Heute-Cockpit + Termine gerendert');
   });
 
+  await step('heute_persoenlich', async () => {
+    // Heute/Termine zeigen NUR die eigenen Kunden (k.verantwortlich = angemeldeter Nutzer).
+    setUser('A. Berger'); await sleep(220); nav('heute'); await sleep(160);
+    assert(/Mustermann/.test($('kheuteBody').innerHTML), 'A. Berger sieht eigenen Kunden Mustermann nicht');
+    setUser('M. Schmidt'); await sleep(220); nav('heute'); await sleep(160);
+    assert(!/Mustermann/.test($('kheuteBody').innerHTML), 'M. Schmidt sieht fremden Kunden Mustermann');
+    note('persönlich: A.Berger sieht Mustermann, M.Schmidt nicht');
+    setUser('A. Berger'); await sleep(180);
+  });
+
   // ───────── Ticket anlegen vom Kunden + Routing ─────────
   await step('schnellticket_routing', async () => {
     setUser('A. Berger'); await sleep(120);

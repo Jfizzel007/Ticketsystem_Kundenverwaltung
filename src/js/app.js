@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, rerenderDetailIfOpen } from './kunden.js';
+import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
 import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getViews, setViews } from './session.js';
 
@@ -1739,6 +1739,7 @@ function applyKundenGating() {
   const btn = document.querySelector('.nav button[data-view="kunden"]');
   if (btn) btn.style.display = canSee ? '' : 'none';
   setKundenZugriff(canSee);   // kunden.js: Notizen-Spalte der Übersicht + Detailzugriff
+  setCurrentUserName((currentUser() || {}).name || '');   // Heute/Termine = nur eigene Kunden
   if (!canSee && view === 'kunden') showView('kundenliste');   // aus gesperrtem View wegnavigieren
 }
 

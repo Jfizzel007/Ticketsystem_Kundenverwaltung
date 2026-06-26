@@ -90,6 +90,12 @@ export function setTicketCreator(fn) { ticketCreator = fn; }
 let kundenZugriff = true;
 export function setKundenZugriff(b) { kundenZugriff = !!b; }
 
+// Name des „angemeldeten" Nutzers — Heute/Termine zeigen nur die EIGENEN Kunden
+// (k.verantwortlich === meinName). Leer = kein Filter (Fallback).
+let meinName = '';
+export function setCurrentUserName(n) { meinName = (n || '').trim(); }
+const meineKunden = () => meinName ? kunden.filter(k => (k.verantwortlich || '').trim() === meinName) : kunden;
+
 function pill(arr, id) {
   const o = find(arr, id);
   return `<span class="pill" style="background:${o.soft};color:${o.color}"><span class="pd" style="background:${o.color}"></span>${esc(o.label)}</span>`;
@@ -906,14 +912,15 @@ export async function renderHeute() {
 
 function renderHeuteBody() {
   const t = today();
-  const mitTermin = kunden.filter(k => isISO(k.naechster));
+  const mine = meineKunden();   // nur eigene Kunden (verantwortlich = angemeldeter Nutzer)
+  const mitTermin = mine.filter(k => isISO(k.naechster));
   const ueberfaellig = mitTermin.filter(k => k.naechster < t && k.status !== 'live')
     .sort((a, b) => a.naechster.localeCompare(b.naechster));
   const heuteTermine = mitTermin.filter(k => k.naechster === t)
     .sort((a, b) => String(a.kunde).localeCompare(String(b.kunde), 'de'));
 
   const ueberTodos = [], heuteTodos = [], offeneTodos = [];
-  kunden.forEach(k => (k.todos || []).forEach(td => {
+  mine.forEach(k => (k.todos || []).forEach(td => {
     if (td.erledigt) return;
     const it = { k, text: td.text, faellig: td.faellig || '' };
     if (it.faellig && it.faellig < t) ueberTodos.push(it);
@@ -922,7 +929,7 @@ function renderHeuteBody() {
   }));
   ueberTodos.sort((a, b) => a.faellig.localeCompare(b.faellig));
 
-  const fragenProKunde = kunden.map(k => {
+  const fragenProKunde = mine.map(k => {
     const alle = (k.gespraeche || []).flatMap(g => (g.qa || []).filter(p => p.frage && p.frage.trim()));
     const offen = alle.filter(p => !(p.antwort && p.antwort.trim()));
     return { k, offen, total: alle.length };
@@ -981,7 +988,7 @@ export async function renderTermine() {
 
 function renderTermineBody() {
   const t = today();
-  const list = kunden.filter(k => isISO(k.naechster)).sort((a, b) => a.naechster.localeCompare(b.naechster));
+  const list = meineKunden().filter(k => isISO(k.naechster)).sort((a, b) => a.naechster.localeCompare(b.naechster));
   const el = $('ktermList');
   if (!list.length) {
     el.innerHTML = '<div class="empty"><div class="big">Keine Termine</div><div>Trag bei einem Kunden „Nächster Termin" ein.</div></div>';
