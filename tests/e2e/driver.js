@@ -144,6 +144,26 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     note('Nav, Zeile und Filter frei klickbar (kein Overlay)');
   });
 
+  await step('cs_zugriff_gating', async () => {
+    const kbtn = document.querySelector('.nav button[data-view="kunden"]');
+    // Technik-only Nutzer: kein Kunden-Reiter, keine Notizen-Spalte, kein Detail.
+    setUser('T. Klein');
+    await waitFor(() => kbtn.style.display === 'none');
+    assert(kbtn.style.display === 'none', 'Kunden-Reiter trotz Nicht-CS sichtbar');
+    nav('kundenliste'); await waitFor(() => document.querySelectorAll('#kliste tbody tr[data-id]').length > 0);
+    assert(!document.querySelector('#kliste th[data-k="notizenprio"]'), 'Notizen-Spalte trotz Nicht-CS sichtbar');
+    document.querySelector('#kliste tbody tr[data-id]').click(); await sleep(150);
+    assert($('view-kunde').style.display === 'none', 'Kundendetail trotz Nicht-CS geöffnet');
+    note('Technik-only: Reiter aus, Notizen-Spalte weg, kein Detail');
+    // Zurück zu CS-Nutzer → alles wieder da.
+    setUser('A. Berger');
+    await waitFor(() => kbtn.style.display !== 'none');
+    assert(kbtn.style.display !== 'none', 'Kunden-Reiter für CS nicht sichtbar');
+    nav('kundenliste'); await waitFor(() => document.querySelectorAll('#kliste tbody tr[data-id]').length > 0);
+    assert(document.querySelector('#kliste th[data-k="notizenprio"]'), 'Notizen-Spalte für CS fehlt');
+    note('CS (A. Berger): Reiter + Notizen-Spalte wieder da');
+  });
+
   await step('heute_termine_render', async () => {
     nav('heute'); await sleep(150); assert($('kheuteBody').innerHTML.length > 0, 'Heute leer');
     nav('termine'); await sleep(150); assert($('ktermList').innerHTML.length >= 0, 'Termine-Fehler');

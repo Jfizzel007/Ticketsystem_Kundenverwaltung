@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, rerenderDetailIfOpen } from './kunden.js';
+import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
 import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getViews, setViews } from './session.js';
 
@@ -754,7 +754,7 @@ function cmdkActions() {
     { label: 'Backlog', sub: 'Ansicht', run: () => showView('backlog') },
     { label: 'Reports', sub: 'Ansicht', run: () => showView('reports') },
     { label: 'Kalender', sub: 'Ansicht', run: () => showView('kalender') },
-    { label: 'Kunden', sub: 'Ansicht', run: () => showView('kunden') },
+    ...(currentUserCanSeeKunden() ? [{ label: 'Kunden', sub: 'Ansicht', run: () => showView('kunden') }] : []),
     { label: 'Kundenübersicht', sub: 'Ansicht', run: () => showView('kundenliste') },
     { label: 'Heute', sub: 'Ansicht', run: () => showView('heute') },
     { label: 'Termine', sub: 'Ansicht', run: () => showView('termine') },
@@ -799,6 +799,7 @@ function renderActive() {
 }
 
 function showView(v) {
+  if (v === 'kunden' && !currentUserCanSeeKunden()) v = 'kundenliste';   // CS-Schutz
   view = v;
   $('view-tickets').style.display = v === 'tickets' ? '' : 'none';
   $('view-board').style.display = v === 'board' ? '' : 'none';
@@ -1492,6 +1493,9 @@ function renderTeamList() {
       <input class="filter team-name" data-id="${esc(t.id)}" value="${esc(t.name || '')}" title="Name" style="flex:1;min-width:120px">
       <input class="filter team-ber" data-id="${esc(t.id)}" value="${esc((t.bereiche || []).join(', '))}" placeholder="Bereiche, kommagetrennt" title="Bereiche" style="flex:2;min-width:160px">
       <span class="srow-count">${used} ${used === 1 ? 'Ticket' : 'Tickets'}</span>
+      <label class="team-cs-lbl" title="Darf Kundendaten/-notizen sehen (Customer Success)" style="display:inline-flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap">
+        <input type="checkbox" class="team-cs-cb" data-id="${esc(t.id)}" ${t.kundenzugriff ? 'checked' : ''}> Kunden-Zugriff
+      </label>
       <button class="btn ghost team-save" data-id="${esc(t.id)}">Speichern</button>
       <button class="linktext team-del" data-id="${esc(t.id)}">Löschen</button>
     </div>`;
@@ -1501,6 +1505,7 @@ function renderTeamList() {
 function openTeamModal() {
   renderTeamList();
   $('teamf_name').value = ''; $('teamf_bereiche').value = '';
+  if ($('teamf_cs')) $('teamf_cs').checked = false;
   $('teamf_name').classList.remove('invalid');
   $('teamov').classList.add('show');
 }
@@ -1516,10 +1521,10 @@ async function addTeam() {
   if (teamNameTaken(name, null)) { $('teamf_name').classList.add('invalid'); $('teamf_name').focus(); toast('Team-Name ist bereits vergeben.'); return; }
   const btn = $('teamf_add'); btn.disabled = true;
   try {
-    await store.saveTeam({ name, bereiche: parseBereiche($('teamf_bereiche').value) });
+    await store.saveTeam({ name, bereiche: parseBereiche($('teamf_bereiche').value), kundenzugriff: !!($('teamf_cs') && $('teamf_cs').checked) });
     await refresh();
     renderTeamList();
-    $('teamf_name').value = ''; $('teamf_bereiche').value = ''; $('teamf_name').classList.remove('invalid');
+    $('teamf_name').value = ''; $('teamf_bereiche').value = ''; if ($('teamf_cs')) $('teamf_cs').checked = false; $('teamf_name').classList.remove('invalid');
     toast('Team hinzugefügt.');
   } catch (e) { toast('Hinzufügen fehlgeschlagen.'); console.error(e); }
   finally { btn.disabled = false; }
@@ -1532,8 +1537,9 @@ async function saveTeamRow(id) {
   const name = nameEl.value.trim();
   if (!name) { nameEl.classList.add('invalid'); nameEl.focus(); toast('Name darf nicht leer sein.'); return; }
   if (teamNameTaken(name, id)) { nameEl.classList.add('invalid'); nameEl.focus(); toast('Team-Name ist bereits vergeben.'); return; }
+  const csEl = document.querySelector(`.team-cs-cb[data-id="${id}"]`);
   try {
-    await store.saveTeam({ id, name, bereiche: parseBereiche(berEl ? berEl.value : '') });
+    await store.saveTeam({ id, name, bereiche: parseBereiche(berEl ? berEl.value : ''), kundenzugriff: !!(csEl && csEl.checked) });
     await refresh();
     renderTeamList();
     toast('Team gespeichert.');
@@ -1715,6 +1721,27 @@ function isMemberOfTeam(teamId) {
 }
 function teamName(id) { const t = teams.find(x => x.id === id); return t ? t.name : ''; }
 
+// Customer-Success-Zugriff: Darf der „angemeldete" Nutzer Kunden(-notizen) sehen?
+// CS = Mitglied eines Teams mit Flag `kundenzugriff`. Fail-open, wenn KEIN Team das Flag
+// gesetzt hat (sonst sperrt man sich bei un-konfigurierten Daten komplett aus).
+// HINWEIS: lokaler UI-Schutz, KEINE harte Sicherheit — echte Durchsetzung erst mit Backend (Phase 2).
+function csTeams() { return teams.filter(t => t && t.kundenzugriff); }
+function currentUserCanSeeKunden() {
+  const cs = csTeams();
+  if (!cs.length) return true;            // nichts konfiguriert → niemanden aussperren
+  const u = currentUser();
+  if (!u || !Array.isArray(u.teams)) return false;
+  return cs.some(t => u.teams.includes(t.id));
+}
+// Reiter „Kunden" + Kundennotizen je nach CS-Zugriff ein-/ausblenden (auf Nutzerwechsel aufrufen).
+function applyKundenGating() {
+  const canSee = currentUserCanSeeKunden();
+  const btn = document.querySelector('.nav button[data-view="kunden"]');
+  if (btn) btn.style.display = canSee ? '' : 'none';
+  setKundenZugriff(canSee);   // kunden.js: Notizen-Spalte der Übersicht + Detailzugriff
+  if (!canSee && view === 'kunden') showView('kundenliste');   // aus gesperrtem View wegnavigieren
+}
+
 function fillCurrentUserSelect() {
   const sel = $('currentUser');
   const list = personen.filter(p => p.aktiv !== false);
@@ -1739,6 +1766,7 @@ async function refresh() {
   await load();
   fillFilters();
   fillCurrentUserSelect();
+  applyKundenGating();   // CS-Zugriff nach (evtl.) Nutzer-/Team-Wechsel neu anwenden
   renderActive();
   rerenderDetailIfOpen();   // offene Kunden-Detailseite aktuell halten (Cross-View-Frische)
 }
@@ -1935,6 +1963,7 @@ async function init() {
     try { toast('Initialisierung unvollständig — bitte Seite neu laden (Strg+F5).'); } catch {}
   }
   wire();   // IMMER verdrahten → App bleibt in jedem Fall bedienbar
+  try { applyKundenGating(); } catch (e) { console.error(e); }   // CS-Reiter/-Notizen je nach Nutzer
   try { showView('tickets'); } catch (e) { console.error(e); }
 }
 

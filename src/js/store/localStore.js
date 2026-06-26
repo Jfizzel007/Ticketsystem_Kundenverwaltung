@@ -441,7 +441,7 @@ export function buildDemoData() {
   const data = EMPTY();
 
   // --- Teams (Gruppen mit Bereichen) ---
-  const tCS = { id: uid(), name: 'Customer Success', bereiche: ['Onboarding', 'Vertrag', 'Schulung', 'Sonstiges'], created_at: daysAgo(120) };
+  const tCS = { id: uid(), name: 'Customer Success', bereiche: ['Onboarding', 'Vertrag', 'Schulung', 'Sonstiges'], kundenzugriff: true, created_at: daysAgo(120) };
   const tTech = { id: uid(), name: 'Technik', bereiche: ['Datenbank', 'Netzwerk', 'VPS', 'Frontend', 'API'], created_at: daysAgo(120) };
   const tVer = { id: uid(), name: 'Vertrieb', bereiche: ['Leads', 'Angebote', 'Demo'], created_at: daysAgo(120) };
   data.teams = [tCS, tTech, tVer];
@@ -736,6 +736,7 @@ function normalizeTeam(t) {
   if (o.name == null) o.name = '';
   if (!Array.isArray(o.bereiche)) o.bereiche = [];
   else o.bereiche = o.bereiche.map(b => String(b)).filter(Boolean);
+  o.kundenzugriff = !!o.kundenzugriff;   // Customer-Success-Flag: darf Kunden(-notizen) sehen
   if (o.created_at == null) o.created_at = nowIso();
   return o;
 }

@@ -17,6 +17,8 @@ export async function run() {
   t.ok('seed: ≥3 Projekte', sdProj.length >= 3);
   t.ok('seed: ≥3 Sprints', sdSpr.length >= 3);
   t.ok('seed: ≥3 Teams inkl. Technik', !!techId && sdTeams.length >= 3);
+  t.ok('seed: Customer Success hat Kunden-Zugriff', (sdTeams.find(x => x.name === 'Customer Success') || {}).kundenzugriff === true);
+  t.ok('seed: Technik OHNE Kunden-Zugriff', (sdTeams.find(x => x.name === 'Technik') || {}).kundenzugriff !== true);
   t.ok('seed: ≥6 Personen inkl. A. Berger + C. Sommer', sdPers.length >= 6 && ['A. Berger', 'C. Sommer'].every(n => sdPers.some(p => p.name === n)));
   t.ok('seed: ≥6 Kunden', sdKun.length >= 6);
   t.ok('seed: Ampel belegt (grün/gelb/rot vorhanden)', ['gruen', 'gelb', 'rot'].every(a => sdKun.some(k => k.ampel === a)));
@@ -127,6 +129,9 @@ export async function run() {
   reset();
   { const tech = await S.saveTeam({ name: 'Technik', bereiche: ['Datenbank', 'Netzwerk', ''] });
     t.eq('team: leere bereiche gefiltert', tech.bereiche, ['Datenbank', 'Netzwerk']);
+    t.eq('team: kundenzugriff default false', tech.kundenzugriff, false);
+    const csT = await S.saveTeam({ name: 'CS-Team', kundenzugriff: true });
+    t.eq('team: kundenzugriff persistiert', (await S.listTeams()).find(x => x.id === csT.id).kundenzugriff, true);
     const per = await S.savePerson({ name: 'P', teams: [tech.id] });
     t.eq('person: mitgliedschaft', per.teams, [tech.id]);
     const p = await proj(); const x = await S.saveTicket({ projekt_id: p.id, titel: 'X', team_id: tech.id, kategorie: 'Datenbank' });

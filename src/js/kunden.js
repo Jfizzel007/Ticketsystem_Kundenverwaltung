@@ -85,6 +85,11 @@ let ticketCreator = null;         // von app.js registriert: legt ein Ticket fü
 export function setTicketOpener(fn) { ticketOpener = fn; }
 export function setTicketCreator(fn) { ticketCreator = fn; }
 
+// Customer-Success-Zugriff (von app.js gesetzt, basierend auf „angemeldet als" + Team-Flag).
+// true = darf Kundennotizen/-details sehen. Steuert: Notizen-Spalte der Übersicht + Detailseite.
+let kundenZugriff = true;
+export function setKundenZugriff(b) { kundenZugriff = !!b; }
+
 function pill(arr, id) {
   const o = find(arr, id);
   return `<span class="pill" style="background:${o.soft};color:${o.color}"><span class="pd" style="background:${o.color}"></span>${esc(o.label)}</span>`;
@@ -294,6 +299,8 @@ function renderKundenliste() {
   const el = $('kliste');
   if (!el) return;   // Tabellen-View nicht im DOM → nichts tun (z. B. Aufruf aus Karten-View)
   renderAmpelLeiste();
+  // Nicht-CS sehen die operative Tabelle OHNE die private Notizen/Prio-Spalte.
+  const cols = kundenZugriff ? KL_COLS : KL_COLS.filter(c => c.k !== 'notizenprio');
   const sel = $('klStatus');
   if (sel && sel.options.length <= 1) {
     sel.innerHTML = '<option value="">Alle Status</option>' +
@@ -309,16 +316,16 @@ function renderKundenliste() {
   });
   const t = today();
   rows.sort(klSortCompare);
-  const thead = `<thead><tr>${KL_COLS.map(c =>
+  const thead = `<thead><tr>${cols.map(c =>
     `<th data-k="${c.k}" class="${sortKeyL === c.k ? 'sorted ' + (sortDirL > 0 ? 'asc' : 'desc') : ''}">${esc(c.l)}</th>`).join('')}</tr></thead>`;
   let tbody;
   if (!rows.length) {
-    tbody = `<tbody><tr><td class="kl-empty" colspan="${KL_COLS.length}">${kunden.length ? 'Keine Treffer — Filter anpassen.' : 'Noch keine Kunden.'}</td></tr></tbody>`;
+    tbody = `<tbody><tr><td class="kl-empty" colspan="${cols.length}">${kunden.length ? 'Keine Treffer — Filter anpassen.' : 'Noch keine Kunden.'}</td></tr></tbody>`;
   } else {
     tbody = '<tbody>' + rows.map(k => {
       const over = k.naechster && k.naechster < t && k.status !== 'live';
       const masked = privacy && k.id !== revealedId;
-      const tds = KL_COLS.map(c => {
+      const tds = cols.map(c => {
         let cls = c.cls || '';
         let html;
         if (c.k === 'kunde') html = esc(k.kunde) || dash;
@@ -337,6 +344,7 @@ function renderKundenliste() {
   });
   el.querySelectorAll('tbody tr[data-id]').forEach(tr => tr.onclick = () => {
     const id = tr.dataset.id;
+    if (!kundenZugriff) { toast('Kundendetails sind nur für Customer Success sichtbar.'); return; }
     if (!privacy) { openKundeSeite(id); return; }
     if (revealedId === id) openKundeSeite(id);
     else if (revealedId) toast('Erst die aufgedeckte Zeile erneut antippen');
@@ -601,6 +609,7 @@ function startFieldEdit(fld, key) {
 }
 
 function openKundeSeite(id) {
+  if (!kundenZugriff) { toast('Kundendetails sind nur für Customer Success sichtbar.'); return; }
   const k = kunden.find(x => x.id === id);
   if (!k) return;
   currentKundeId = id;
