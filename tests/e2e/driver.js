@@ -385,6 +385,17 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     document.querySelector('.themes .dots button[data-theme="standard"]').click(); await sleep(60);
     note('Theme dunkel ↔ standard gewechselt');
   });
+
+  await step('skin_switch', async () => {
+    const pro = [...document.querySelectorAll('.skins .skinrow button')].find(b => b.dataset.skin === 'pro');
+    assert(pro, 'Skin-Schalter („Pro") fehlt');
+    pro.click(); await sleep(70);
+    assert(document.documentElement.getAttribute('data-skin') === 'pro', 'data-skin=pro nicht gesetzt');
+    const std = [...document.querySelectorAll('.skins .skinrow button')].find(b => b.dataset.skin === 'standard');
+    std.click(); await sleep(60);
+    assert(document.documentElement.getAttribute('data-skin') === 'standard', 'Skin nicht zurueckgesetzt');
+    note('Skin Pro ↔ Standard gewechselt (data-skin)');
+  });
   await step('csv_export', async () => {
     const n = errors.length; $('csvBtn').click(); await sleep(150);
     assert(errors.length === n, 'CSV-Export warf Fehler'); note('CSV-Export ohne Fehler ausgelöst');

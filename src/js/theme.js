@@ -2,6 +2,15 @@
 // eine reine Oberflächen-Präferenz, keine Kundendaten. Eigener localStorage-Key.
 
 const THEME_KEY = 'werkbank_theme';
+const SKIN_KEY = 'werkbank_skin';
+
+// Skin = STRUKTUR-Design (Radius/Schatten/Dichte/Typo), orthogonal zur Farbe (Theme).
+// id muss zu den [data-skin="..."]-Blöcken in styles.css passen. 'standard' = Basis-CSS.
+const SKINS = [
+  { id: 'standard', label: 'Standard' },
+  { id: 'soft',     label: 'Soft' },
+  { id: 'pro',      label: 'Pro' },
+];
 
 // id muss zu den :root[data-theme="..."]-Blöcken in styles.css passen.
 // sw = Swatch-Farbe des Wähler-Punkts.
@@ -48,4 +57,34 @@ export function initThemes() {
     b.onclick = () => apply(b.dataset.theme);
   });
   apply(active);
+
+  initSkins();
+}
+
+// --- Skins (Struktur-Design) ------------------------------------------------
+function skinCurrent() {
+  const saved = localStorage.getItem(SKIN_KEY);
+  return SKINS.some(s => s.id === saved) ? saved : 'standard';
+}
+function skinApply(id) {
+  document.documentElement.setAttribute('data-skin', id);
+  localStorage.setItem(SKIN_KEY, id);
+  document.querySelectorAll('.skins .skinrow button').forEach(b => {
+    b.classList.toggle('active', b.dataset.skin === id);
+  });
+}
+function initSkins() {
+  const active = skinCurrent();
+  document.documentElement.setAttribute('data-skin', active);
+  const host = document.getElementById('skins');
+  if (!host) return;
+  host.innerHTML =
+    '<div class="slabel">Layout</div>' +
+    '<div class="skinrow">' +
+    SKINS.map(s => `<button data-skin="${s.id}">${s.label}</button>`).join('') +
+    '</div>';
+  host.querySelectorAll('.skinrow button').forEach(b => {
+    b.onclick = () => skinApply(b.dataset.skin);
+  });
+  skinApply(active);
 }

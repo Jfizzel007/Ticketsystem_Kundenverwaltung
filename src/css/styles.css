@@ -600,3 +600,63 @@ textarea.kfin{resize:vertical;min-height:54px;line-height:1.45}
   .stats{grid-template-columns:repeat(2,1fr)}
   .grid2,.grid3{grid-template-columns:1fr}
 }
+
+/* ============================================================
+   SKINS — Struktur-Design (Radius/Schatten/Dichte/Typo), additiv.
+   Orthogonal zu den Farb-Themes: jeder Skin kombiniert mit jedem Theme.
+   Umschalten via data-skin auf <html> (theme.js). 'standard' = Basis-CSS.
+   ============================================================ */
+
+/* Sidebar-Schalter */
+.skins{margin-top:12px}
+.skins .slabel{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--side-text-soft);font-weight:700;margin-bottom:7px}
+.skins .skinrow{display:flex;gap:6px;flex-wrap:wrap}
+.skins .skinrow button{all:unset;cursor:pointer;font-size:11.5px;font-weight:600;color:var(--side-text-soft);padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);transition:.14s;white-space:nowrap}
+.skins .skinrow button:hover{color:var(--side-text);border-color:rgba(255,255,255,.32)}
+.skins .skinrow button.active{background:var(--accent);color:var(--side-active-text);border-color:var(--accent)}
+
+/* ---- Skin „Soft" — clean SaaS: luftig, rund, weiche Schatten, Sans-Headings ---- */
+[data-skin="soft"] .head h1,
+[data-skin="soft"] .stat .n,
+[data-skin="soft"] .card .cname,
+[data-skin="soft"] .brand .mark{font-family:'IBM Plex Sans',sans-serif;font-weight:700;letter-spacing:-.4px}
+[data-skin="soft"] .main{padding:34px 40px 80px}
+[data-skin="soft"] .card{border-radius:20px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.05);padding:20px 22px}
+[data-skin="soft"] .card:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.10)}
+[data-skin="soft"] .stat{border-radius:18px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.05);padding:18px 20px}
+[data-skin="soft"] .btn{border-radius:999px;padding:11px 20px;box-shadow:0 6px 18px var(--accent-soft)}
+[data-skin="soft"] .btn.ghost{border-radius:999px;box-shadow:none}
+[data-skin="soft"] .nav button{border-radius:12px;padding:11px 13px}
+[data-skin="soft"] .search input,
+[data-skin="soft"] select.filter,
+[data-skin="soft"] .sortdir,
+[data-skin="soft"] .privbtn{border-radius:13px}
+[data-skin="soft"] .tablewrap{border-radius:18px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.04)}
+[data-skin="soft"] .ktable th,[data-skin="soft"] .ktable td{padding:13px 16px}
+[data-skin="soft"] .pill{border-radius:999px;padding:4px 11px}
+[data-skin="soft"] .kampel-row{border-radius:999px}
+[data-skin="soft"] .trow{border-radius:16px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.04)}
+
+/* ---- Skin „Pro" — kompaktes Dashboard: dicht, flach, scharf, kleine Radien ---- */
+[data-skin="pro"] .head h1,
+[data-skin="pro"] .card .cname,
+[data-skin="pro"] .brand .mark{font-family:'IBM Plex Sans',sans-serif;font-weight:600;letter-spacing:-.3px}
+[data-skin="pro"] .stat .n{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:26px}
+[data-skin="pro"] .main{padding:22px 24px 60px}
+[data-skin="pro"] .card{border-radius:8px;box-shadow:none;padding:13px 15px}
+[data-skin="pro"] .card:hover{transform:none;border-color:var(--accent)}
+[data-skin="pro"] .stat{border-radius:8px;box-shadow:none;padding:12px 14px}
+[data-skin="pro"] .btn{border-radius:7px;box-shadow:none;padding:9px 15px}
+[data-skin="pro"] .btn.ghost{border-radius:7px}
+[data-skin="pro"] .nav button{border-radius:6px;padding:8px 11px;font-size:13.5px}
+[data-skin="pro"] .search input,
+[data-skin="pro"] select.filter,
+[data-skin="pro"] .sortdir,
+[data-skin="pro"] .privbtn{border-radius:7px}
+[data-skin="pro"] .tablewrap{border-radius:8px;box-shadow:none}
+[data-skin="pro"] .ktable th,[data-skin="pro"] .ktable td{padding:8px 12px}
+[data-skin="pro"] .pill{border-radius:5px}
+[data-skin="pro"] .kampel-row{border-radius:7px}
+[data-skin="pro"] .trow{border-radius:8px;box-shadow:none;padding:11px 14px}
+[data-skin="pro"] .cards{gap:12px}
+[data-skin="pro"] .toolbar{margin-bottom:14px}

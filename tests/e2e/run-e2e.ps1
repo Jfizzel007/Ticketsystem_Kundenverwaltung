@@ -29,6 +29,7 @@ try {
   $url = "http://localhost:$Port/src/_e2e.html"
   $eArgs = @('--headless=new', '--disable-gpu', '--disable-software-rasterizer', '--no-sandbox', '--no-first-run',
     '--disable-extensions', '--disable-background-networking', '--disable-dev-shm-usage',
+    '--window-size=1440,900',
     "--user-data-dir=$prof", "--virtual-time-budget=$Budget", '--dump-dom', $url)
   $ep = Start-Process -FilePath $edge -ArgumentList $eArgs -PassThru -RedirectStandardOutput $out.FullName -WindowStyle Hidden
   # headless Edge does not always exit after --dump-dom -> wait with timeout, then kill
