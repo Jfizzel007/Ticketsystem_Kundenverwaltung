@@ -28,6 +28,15 @@ export function setBoardBg(v) {
   } catch { /* ohne Persistenz */ }
 }
 
+// Tickets-Layout: 'cards' (Karten) oder 'list' (kompakte, gruppierte Liste). UI-Präferenz.
+const TICKET_LAYOUT_KEY = 'werkbank_ticket_layout';
+export function getTicketLayout() {
+  try { return localStorage.getItem(TICKET_LAYOUT_KEY) === 'list' ? 'list' : 'cards'; } catch { return 'cards'; }
+}
+export function setTicketLayout(v) {
+  try { localStorage.setItem(TICKET_LAYOUT_KEY, v === 'list' ? 'list' : 'cards'); } catch { /* ohne Persistenz */ }
+}
+
 // Gespeicherte Filter-/Such-Ansichten (Liste [{name, filter}]). UI-Präferenz, eigener Key.
 const VIEWS_KEY = 'werkbank_views';
 export function getViews() {

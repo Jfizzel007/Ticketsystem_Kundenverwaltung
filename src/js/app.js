@@ -8,7 +8,7 @@ import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
 import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
-import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getViews, setViews } from './session.js';
+import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getTicketLayout, setTicketLayout, getViews, setViews } from './session.js';
 
 const $ = id => document.getElementById(id);
 
@@ -77,6 +77,7 @@ const filter = { q: '', status: '', zust: '', label: '', typ: '', prio: '', fael
 let views = getViews();           // gespeicherte Filter-Ansichten (session.js)
 let bulkMode = false;             // Mehrfachauswahl-Modus (E.3)
 const bulkSel = new Set();        // ausgewählte Ticket-ids im Bulk-Modus
+let ticketLayout = getTicketLayout();   // 'cards' | 'list' (Kompakt-Liste, Konzept 1)
 const backlogSort = { key: 'prio', dir: 'asc' };
 let projektFilter = '';           // Board/Backlog auf ein Projekt eingrenzen ('' = alle)
 let boardTeamFilter = '';         // Board zusätzlich auf eine Gruppe eingrenzen ('' = alle)
@@ -212,6 +213,44 @@ function cardHtml(t) {
   </div>`;
 }
 
+// --- Kompakt-Liste (Konzept 1): dichte, nach Projekt gruppierte Zeilen ---------
+function ticketRowHtml(t) {
+  const st = find(STATUS, t.status);
+  const ty = find(TYP, t.typ);
+  const pr = PRIO[t.prioritaet] || PRIO.mittel;
+  const kunde = t.kunde_id && kundeMap[t.kunde_id] ? kundeMap[t.kunde_id].kunde : '';
+  return `<div class="lrow" data-id="${esc(t.id)}">
+    <span class="ldot" style="background:${ty.color}" title="${esc(ty.label)}"></span>
+    <span class="lnr mono">${esc(ticketKey(t, projMap))}</span>
+    <span class="ltitle">${t.titel ? esc(t.titel) : '<span style="color:var(--ink-soft)">(ohne Titel)</span>'}</span>
+    <span class="lkunde">${kunde ? esc(kunde) : '—'}</span>
+    <span class="lzu">${t.zustaendig ? avatar(t.zustaendig) : ''}</span>
+    <span class="pill lprio" style="background:${pr.soft};color:${pr.color}">${esc(pr.label)}</span>
+    <span class="pill lstatus" style="background:${st.soft};color:${st.color}">${esc(st.label)}</span>
+  </div>`;
+}
+function ticketListHtml(list) {
+  const groups = new Map();
+  for (const t of list) {
+    const k = t.projekt_id || '';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(t);
+  }
+  const ordered = [...groups.entries()].sort((a, b) =>
+    String((projMap[a[0]] || {}).key || 'zzz').localeCompare(String((projMap[b[0]] || {}).key || 'zzz'), 'de'));
+  return ordered.map(([pid, rows]) => {
+    const p = projMap[pid];
+    const name = p ? `${esc(p.key)} · ${esc(p.name)}` : 'Ohne Projekt';
+    return `<div class="lsection"><div class="lgroup"><span class="lgname">${name}</span><span class="lgcount">${rows.length}</span></div>${rows.map(ticketRowHtml).join('')}</div>`;
+  }).join('');
+}
+
+function applyTicketLayoutBtns() {
+  const host = $('ticketLayoutToggle');
+  if (!host) return;
+  host.querySelectorAll('button[data-layout]').forEach(b => b.classList.toggle('active', b.dataset.layout === ticketLayout));
+}
+
 function render() {
   const shown = sortByKey(filterTickets(tickets, projMap, { ...filter, today: todayStr() }), projMap);
   const host = $('cards');
@@ -221,10 +260,11 @@ function render() {
   } else if (!shown.length) {
     host.innerHTML = '<div class="empty"><div class="big">Keine Treffer</div>Kein Ticket passt zu Suche &amp; Filter.</div>';
   } else {
-    host.innerHTML = shown.map(cardHtml).join('');
+    host.innerHTML = ticketLayout === 'list' ? ticketListHtml(shown) : shown.map(cardHtml).join('');
   }
+  host.classList.toggle('list', ticketLayout === 'list');
   host.classList.toggle('bulk', bulkMode);
-  if (bulkMode) host.querySelectorAll('.card').forEach(c => c.classList.toggle('selected', bulkSel.has(c.dataset.id)));
+  if (bulkMode) host.querySelectorAll('.card, .lrow').forEach(c => c.classList.toggle('selected', bulkSel.has(c.dataset.id)));
 
   $('ticketSub').textContent = shown.length === tickets.length
     ? `${tickets.length} ${tickets.length === 1 ? 'Ticket' : 'Tickets'}`
@@ -326,7 +366,7 @@ function setBulkMode(on) {
 }
 function toggleSelect(id) {
   if (bulkSel.has(id)) bulkSel.delete(id); else bulkSel.add(id);
-  const card = $('cards').querySelector(`.card[data-id="${id}"]`);
+  const card = $('cards').querySelector(`[data-id="${id}"]`);
   if (card) card.classList.toggle('selected', bulkSel.has(id));
   updateBulkBar();
 }
@@ -1795,10 +1835,18 @@ function wire() {
   $('bulkCancel').addEventListener('click', () => setBulkMode(false));
 
   $('cards').addEventListener('click', e => {
-    const card = e.target.closest('.card');
+    const card = e.target.closest('.card, .lrow');
     if (!card) return;
     if (bulkMode) toggleSelect(card.dataset.id);   // im Auswahl-Modus: selektieren statt öffnen
     else openDetail(card.dataset.id);
+  });
+  // Karten ↔ Liste umschalten (Kompakt-Liste, Konzept 1)
+  applyTicketLayoutBtns();
+  $('ticketLayoutToggle').querySelectorAll('button[data-layout]').forEach(b => b.onclick = () => {
+    ticketLayout = b.dataset.layout === 'list' ? 'list' : 'cards';
+    setTicketLayout(ticketLayout);
+    applyTicketLayoutBtns();
+    render();
   });
 
   $('board').addEventListener('click', e => {

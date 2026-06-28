@@ -396,6 +396,26 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     assert(document.documentElement.getAttribute('data-skin') === 'standard', 'Skin nicht zurueckgesetzt');
     note('Skin Pro ↔ Standard gewechselt (data-skin)');
   });
+
+  await step('ticket_liste', async () => {
+    nav('tickets'); await sleep(80);
+    if ($('cards').classList.contains('bulk')) { $('bulkToggle').click(); await sleep(60); }
+    const lb = document.querySelector('#ticketLayoutToggle button[data-layout="list"]');
+    assert(lb, 'Listen-Umschalter fehlt');
+    lb.click(); await sleep(140);
+    assert($('cards').classList.contains('list'), 'Listen-Modus nicht aktiv');
+    const groups = document.querySelectorAll('#cards .lsection .lgroup').length;
+    const rows = document.querySelectorAll('#cards .lrow');
+    note('Liste: ' + rows.length + ' Zeilen in ' + groups + ' Projekt-Gruppen');
+    assert(groups >= 1, 'Keine Projekt-Gruppen');
+    assert(rows.length >= 5, 'Zu wenige Listen-Zeilen');
+    rows[0].click(); await waitFor(() => $('ov').classList.contains('show'));
+    assert($('ov').classList.contains('show'), 'Zeile öffnet kein Ticket-Detail');
+    $('mClose').click(); await sleep(80);
+    document.querySelector('#ticketLayoutToggle button[data-layout="cards"]').click(); await sleep(80);
+    assert(!$('cards').classList.contains('list'), 'Zurueck zu Karten fehlgeschlagen');
+    note('Zeile öffnet Detail; Karten ↔ Liste umschaltbar');
+  });
   await step('csv_export', async () => {
     const n = errors.length; $('csvBtn').click(); await sleep(150);
     assert(errors.length === n, 'CSV-Export warf Fehler'); note('CSV-Export ohne Fehler ausgelöst');
