@@ -615,48 +615,76 @@ textarea.kfin{resize:vertical;min-height:54px;line-height:1.45}
 .skins .skinrow button:hover{color:var(--side-text);border-color:rgba(255,255,255,.32)}
 .skins .skinrow button.active{background:var(--accent);color:var(--side-active-text);border-color:var(--accent)}
 
-/* ---- Skin „Soft" — clean SaaS: luftig, rund, weiche Schatten, Sans-Headings ---- */
+/* ============================================================
+   Skin „Soft" — Aura: breite Sidebar, randlose schwebende Karten mit großen
+   weichen Schatten, vollrunde Pills/Buttons, viel Luft, große Sans-Headings.
+   ============================================================ */
+[data-skin="soft"] .app{grid-template-columns:252px 1fr}
+[data-skin="soft"] .side{padding:30px 18px}
 [data-skin="soft"] .head h1,
 [data-skin="soft"] .stat .n,
 [data-skin="soft"] .card .cname,
-[data-skin="soft"] .brand .mark{font-family:'IBM Plex Sans',sans-serif;font-weight:700;letter-spacing:-.4px}
-[data-skin="soft"] .main{padding:34px 40px 80px}
-[data-skin="soft"] .card{border-radius:20px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.05);padding:20px 22px}
-[data-skin="soft"] .card:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.10)}
-[data-skin="soft"] .stat{border-radius:18px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.05);padding:18px 20px}
-[data-skin="soft"] .btn{border-radius:999px;padding:11px 20px;box-shadow:0 6px 18px var(--accent-soft)}
+[data-skin="soft"] .brand .mark{font-family:'IBM Plex Sans',sans-serif;font-weight:700;letter-spacing:-.5px}
+[data-skin="soft"] .head h1{font-size:35px}
+[data-skin="soft"] .stat .n{font-size:33px}
+[data-skin="soft"] .main{padding:40px 46px 90px}
+[data-skin="soft"] .nav{gap:4px}
+[data-skin="soft"] .nav button{border-radius:999px;padding:12px 16px;font-weight:600}
+[data-skin="soft"] .nav button.active{background:rgba(255,255,255,.16);color:var(--side-active-text)}
+[data-skin="soft"] .cards{gap:20px;grid-template-columns:repeat(auto-fill,minmax(312px,1fr))}
+[data-skin="soft"] .card{border:none;border-radius:24px;box-shadow:0 12px 34px rgba(0,0,0,.10);padding:22px 24px}
+[data-skin="soft"] .card:hover{transform:translateY(-4px);box-shadow:0 20px 48px rgba(0,0,0,.16)}
+[data-skin="soft"] .stat{border:none;border-radius:22px;box-shadow:0 12px 34px rgba(0,0,0,.09);padding:20px 22px}
+[data-skin="soft"] .stat::before{display:none}
+[data-skin="soft"] .btn{border-radius:999px;padding:12px 24px;box-shadow:0 10px 22px var(--accent-soft)}
 [data-skin="soft"] .btn.ghost{border-radius:999px;box-shadow:none}
-[data-skin="soft"] .nav button{border-radius:12px;padding:11px 13px}
 [data-skin="soft"] .search input,
 [data-skin="soft"] select.filter,
 [data-skin="soft"] .sortdir,
-[data-skin="soft"] .privbtn{border-radius:13px}
-[data-skin="soft"] .tablewrap{border-radius:18px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.04)}
-[data-skin="soft"] .ktable th,[data-skin="soft"] .ktable td{padding:13px 16px}
-[data-skin="soft"] .pill{border-radius:999px;padding:4px 11px}
-[data-skin="soft"] .kampel-row{border-radius:999px}
-[data-skin="soft"] .trow{border-radius:16px;border-color:var(--line-soft);box-shadow:0 6px 26px rgba(0,0,0,.04)}
+[data-skin="soft"] .privbtn{border-radius:999px;padding-top:11px;padding-bottom:11px}
+[data-skin="soft"] .search input{padding-left:42px}
+[data-skin="soft"] .tablewrap{border:none;border-radius:22px;box-shadow:0 12px 34px rgba(0,0,0,.08)}
+[data-skin="soft"] .ktable th,[data-skin="soft"] .ktable td{padding:15px 18px}
+[data-skin="soft"] .ktable thead th{border-bottom:none;text-transform:uppercase;letter-spacing:.06em}
+[data-skin="soft"] .pill{border-radius:999px;padding:4px 12px}
+[data-skin="soft"] .kampel-row{border-radius:999px;padding:7px 15px}
+[data-skin="soft"] .trow{border:none;border-radius:18px;box-shadow:0 12px 34px rgba(0,0,0,.07);padding:15px 18px}
 
-/* ---- Skin „Pro" — kompaktes Dashboard: dicht, flach, scharf, kleine Radien ---- */
+/* ============================================================
+   Skin „Pro" — Console: schmale Sidebar, aktiver Reiter als linke Akzent-Leiste,
+   flache umrandete Karten, Tabelle mit Spalten-Gitterlinien, Mono-Zahlen,
+   dichte Abstände, kleinere Schrift. Technischer Dashboard-Look.
+   ============================================================ */
+[data-skin="pro"] .app{grid-template-columns:198px 1fr}
+[data-skin="pro"] .side{padding:18px 10px}
 [data-skin="pro"] .head h1,
 [data-skin="pro"] .card .cname,
-[data-skin="pro"] .brand .mark{font-family:'IBM Plex Sans',sans-serif;font-weight:600;letter-spacing:-.3px}
-[data-skin="pro"] .stat .n{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:26px}
-[data-skin="pro"] .main{padding:22px 24px 60px}
-[data-skin="pro"] .card{border-radius:8px;box-shadow:none;padding:13px 15px}
+[data-skin="pro"] .brand .mark{font-family:'IBM Plex Sans',sans-serif;font-weight:600;letter-spacing:-.2px}
+[data-skin="pro"] .head h1{font-size:23px}
+[data-skin="pro"] .head .sub{font-size:12px}
+[data-skin="pro"] .stat .n{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:23px}
+[data-skin="pro"] .main{padding:20px 22px 60px;font-size:13px}
+[data-skin="pro"] .nav{gap:1px}
+[data-skin="pro"] .nav button{border-radius:4px;padding:7px 10px;font-size:13px;font-weight:500}
+[data-skin="pro"] .nav button.active{background:transparent;color:var(--accent);border-radius:0;box-shadow:inset 3px 0 0 var(--accent)}
+[data-skin="pro"] .cards{gap:10px;grid-template-columns:repeat(auto-fill,minmax(238px,1fr))}
+[data-skin="pro"] .card{border:1px solid var(--line);border-radius:6px;box-shadow:none;padding:12px 13px}
 [data-skin="pro"] .card:hover{transform:none;border-color:var(--accent)}
-[data-skin="pro"] .stat{border-radius:8px;box-shadow:none;padding:12px 14px}
-[data-skin="pro"] .btn{border-radius:7px;box-shadow:none;padding:9px 15px}
-[data-skin="pro"] .btn.ghost{border-radius:7px}
-[data-skin="pro"] .nav button{border-radius:6px;padding:8px 11px;font-size:13.5px}
+[data-skin="pro"] .card .cname{font-size:15px}
+[data-skin="pro"] .stat{border:1px solid var(--line);border-radius:6px;box-shadow:none;padding:11px 13px}
+[data-skin="pro"] .stat::before{width:3px}
+[data-skin="pro"] .btn{border-radius:5px;box-shadow:none;padding:8px 14px;font-size:13px}
+[data-skin="pro"] .btn.ghost{border-radius:5px}
 [data-skin="pro"] .search input,
 [data-skin="pro"] select.filter,
 [data-skin="pro"] .sortdir,
-[data-skin="pro"] .privbtn{border-radius:7px}
-[data-skin="pro"] .tablewrap{border-radius:8px;box-shadow:none}
-[data-skin="pro"] .ktable th,[data-skin="pro"] .ktable td{padding:8px 12px}
-[data-skin="pro"] .pill{border-radius:5px}
-[data-skin="pro"] .kampel-row{border-radius:7px}
-[data-skin="pro"] .trow{border-radius:8px;box-shadow:none;padding:11px 14px}
-[data-skin="pro"] .cards{gap:12px}
-[data-skin="pro"] .toolbar{margin-bottom:14px}
+[data-skin="pro"] .privbtn{border-radius:5px;padding-top:8px;padding-bottom:8px}
+[data-skin="pro"] .tablewrap{border-radius:6px;box-shadow:none}
+[data-skin="pro"] .ktable{font-size:13px}
+[data-skin="pro"] .ktable th,[data-skin="pro"] .ktable td{padding:7px 11px;border-right:1px solid var(--line-soft)}
+[data-skin="pro"] .ktable th:last-child,[data-skin="pro"] .ktable td:last-child{border-right:none}
+[data-skin="pro"] .pill{border-radius:4px;font-size:10.5px;padding:2px 7px}
+[data-skin="pro"] .kampel-row{border-radius:5px;padding:4px 10px;font-size:12.5px}
+[data-skin="pro"] .trow{border-radius:6px;box-shadow:none;padding:9px 12px}
+[data-skin="pro"] .cards{gap:10px}
+[data-skin="pro"] .toolbar{margin-bottom:12px;gap:8px}
