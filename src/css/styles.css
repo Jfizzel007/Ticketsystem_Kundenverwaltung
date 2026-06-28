@@ -688,3 +688,47 @@ textarea.kfin{resize:vertical;min-height:54px;line-height:1.45}
 [data-skin="pro"] .trow{border-radius:6px;box-shadow:none;padding:9px 12px}
 [data-skin="pro"] .cards{gap:10px}
 [data-skin="pro"] .toolbar{margin-bottom:12px;gap:8px}
+
+/* ============================================================
+   Skin „Dark Pro" — Linear-Stil: schmale Icon-Leiste links, dunkle Flaeche,
+   ruhige Akzente, Mono-Zahlen. Eigene dunkle Palette (theme-unabhaengig).
+   ============================================================ */
+[data-skin="darkpro"]{
+  --bg:#0c0d11; --panel:#15161b; --ink:#e8e9ee; --ink-soft:#8a8c98;
+  --line:#24262e; --line-soft:#1c1e25; --accent:#7c83ff; --accent-soft:#21223a;
+  --green:#3fb950; --green-soft:#13271a; --amber:#d8a32a; --amber-soft:#2a2310;
+  --blue:#58a6ff; --blue-soft:#15233a; --violet:#bc8cff; --violet-soft:#241a36;
+  --red:#f85149; --red-soft:#2f1316; --grey:#8a8c98; --grey-soft:#20222a;
+  --side-bg:#0a0b0e; --side-text:#e8e9ee; --side-text-soft:#7a7c88; --side-active-text:#fff;
+  --dot-rgb:255,255,255; --shadow:0 1px 2px rgba(0,0,0,.4),0 14px 36px rgba(0,0,0,.55);
+  --thead-bg:#15161b; --row-hover:#1a1c22; --input-bg:#101117; --ghost-hover:#1a1c22; --muted:#565862;
+}
+/* Icon-Leiste: nur Symbole, Labels aus */
+[data-skin="darkpro"] .app{grid-template-columns:66px 1fr}
+[data-skin="darkpro"] .side{padding:14px 8px;overflow-y:auto}
+[data-skin="darkpro"] .brand{justify-content:center;margin-bottom:6px}
+[data-skin="darkpro"] .brand .mark{display:none}
+[data-skin="darkpro"] .curuser{display:none}
+[data-skin="darkpro"] .nav{gap:4px}
+[data-skin="darkpro"] .nav button{justify-content:center;gap:0;font-size:0;padding:11px 0;border-radius:10px}
+[data-skin="darkpro"] .nav button svg{width:20px;height:20px}
+[data-skin="darkpro"] .nav button.active{background:var(--accent);color:#fff}
+[data-skin="darkpro"] .foot button{justify-content:center;gap:0;font-size:0;padding:9px 0}
+[data-skin="darkpro"] .foot button svg{width:17px;height:17px}
+[data-skin="darkpro"] .themes{display:none}   /* eigene Palette -> Farbpunkte hier ohne Wirkung */
+[data-skin="darkpro"] .skins{margin-top:10px}
+[data-skin="darkpro"] .skins .slabel{display:none}
+[data-skin="darkpro"] .skins .skinrow{flex-direction:column;gap:5px;align-items:stretch}
+[data-skin="darkpro"] .skins .skinrow button{font-size:9.5px;padding:5px 4px;text-align:center;border-radius:7px}
+/* Ruhige, flache Linear-Komponenten */
+[data-skin="darkpro"] .head h1,[data-skin="darkpro"] .card .cname{font-family:'IBM Plex Sans',sans-serif;font-weight:600;letter-spacing:-.2px}
+[data-skin="darkpro"] .head h1{font-size:24px}
+[data-skin="darkpro"] .stat .n{font-family:'IBM Plex Mono',monospace;font-weight:600}
+[data-skin="darkpro"] .main{padding:24px 28px 60px}
+[data-skin="darkpro"] .card,[data-skin="darkpro"] .stat,[data-skin="darkpro"] .trow{box-shadow:none;border:1px solid var(--line);border-radius:9px}
+[data-skin="darkpro"] .card:hover{transform:none;border-color:var(--accent)}
+[data-skin="darkpro"] .btn{box-shadow:none;border-radius:8px}
+[data-skin="darkpro"] .btn.ghost{border-radius:8px}
+[data-skin="darkpro"] .pill{border-radius:6px}
+[data-skin="darkpro"] .tablewrap{box-shadow:none;border-radius:9px}
+[data-skin="darkpro"] .kampel-row{border-radius:8px}
