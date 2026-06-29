@@ -83,6 +83,7 @@ const backlogSort = { key: 'prio', dir: 'asc' };
 let projektFilter = '';           // Board/Backlog auf ein Projekt eingrenzen ('' = alle)
 let boardTeamFilter = '';         // Board zusätzlich auf eine Gruppe eingrenzen ('' = alle)
 let boardGroup = 'status';        // Board-Spalten gruppieren: 'status' | 'bereich'
+let boardSwim = 'none';           // Board-Swimlanes (Zeilen): 'none' | 'zustaendig' | 'kunde' | 'projekt'
 let boardBg = getBoardBg();       // Board-Hintergrund (UI-Präferenz, session.js)
 
 // Board-Hintergründe (Trello-artig) — bewusst kräftig, Spalten/Karten haben eigene Flächen.
@@ -568,6 +569,7 @@ function renderBoard() {
     teams.map(tm => `<option value="${esc(tm.id)}">${esc(tm.name) || '(ohne Name)'}</option>`).join('');
   $('boardTeam').value = boardTeamFilter;
   $('boardGroup').value = boardGroup;
+  $('boardSwim').value = boardSwim;
   $('boardBg').value = boardBg;
   applyBoardBg();
 
@@ -600,6 +602,10 @@ function renderBoard() {
     : (act ? `Aktiver Sprint: ${act.name || '(ohne Name)'}${range}`
            : (projektFilter ? 'Kein aktiver Sprint — alle Tickets des Projekts' : 'Kein aktiver Sprint — alle Tickets')));
 
+  // Swimlanes: Tickets zusätzlich nach Zuständig/Kunde/Projekt in Zeilen gruppieren.
+  if (boardSwim !== 'none') { renderBoardSwimlanes(boardTickets); return; }
+  $('board').classList.remove('swim');
+
   $('board').innerHTML = STATUS.map(s => {
     const col = boardTickets
       .filter(t => t.status === s.id)
@@ -623,9 +629,47 @@ function renderBoard() {
   bindBoardSortable(onDrop, true);
 }
 
+// Swimlanes: Tickets in Zeilen nach Zuständig/Kunde/Projekt gruppieren, je Zeile die
+// Status-Spalten. Drag setzt weiterhin nur den Status (Lane = Feldwert, bleibt erhalten).
+const SWIM_LABEL = { zustaendig: 'Zuständig', kunde: 'Kunde', projekt: 'Projekt' };
+function swimGroupKey(t) {
+  if (boardSwim === 'kunde') return (kundeMap[t.kunde_id] || {}).kunde || '';
+  if (boardSwim === 'projekt') { const p = projMap[t.projekt_id]; return p ? (p.key || p.name || '') : ''; }
+  return t.zustaendig || '';
+}
+function renderBoardSwimlanes(boardTickets) {
+  $('board').classList.add('swim');
+  const groups = new Map();
+  for (const t of boardTickets) {
+    const k = swimGroupKey(t);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(t);
+  }
+  const keys = [...groups.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : a.localeCompare(b, 'de')));
+  if (!keys.length) {
+    $('board').innerHTML = '<div class="empty"><div class="big">Keine Tickets</div></div>';
+    bindBoardSortable(onDrop, true);
+    return;
+  }
+  $('board').innerHTML = keys.map(k => {
+    const lane = groups.get(k);
+    const cols = STATUS.map(s => {
+      const col = lane.filter(t => t.status === s.id).sort((a, b) => (a.reihenfolge - b.reihenfolge) || (a.nr - b.nr));
+      const cards = col.length ? col.map(boardCardHtml).join('') : '<div class="bcol-empty">—</div>';
+      return `<div class="bcol" data-status="${esc(s.id)}">
+        <div class="bcol-head"><span class="pill" style="background:${s.soft};color:${s.color}">${esc(s.label)}</span><span class="bcol-count">${col.length}</span></div>
+        <div class="bcol-body" data-status="${esc(s.id)}">${cards}</div></div>`;
+    }).join('');
+    const head = (boardSwim === 'zustaendig' && k) ? `${avatar(k)} ${esc(k)}` : esc(k || `(ohne ${SWIM_LABEL[boardSwim] || ''})`);
+    return `<div class="swimlane"><div class="swim-h"><span class="swim-name">${head}</span><span class="swim-c">${lane.length}</span></div><div class="swim-cols">${cols}</div></div>`;
+  }).join('');
+  bindBoardSortable(onDrop, true);
+}
+
 // Bereich-Modus: Spalten = Bereiche der gewählten Gruppe; Drag setzt die Kategorie.
 // Editierbar nur für Mitglieder der Gruppe (Feintriage) — sonst Lesemodus.
 function renderBoardBereich(base) {
+  $('board').classList.remove('swim');
   if (!boardTeamFilter) {
     $('boardSub').textContent = 'Für „Spalten: Bereich" bitte oben eine Gruppe wählen.';
     $('board').innerHTML = '<div class="empty"><div class="big">Keine Gruppe gewählt</div>Wähle eine Gruppe — ihre Bereiche werden zu Spalten.</div>';
@@ -2026,6 +2070,7 @@ function wire() {
   $('boardProj').addEventListener('change', e => { projektFilter = e.target.value; renderBoard(); });
   $('boardTeam').addEventListener('change', e => { boardTeamFilter = e.target.value; renderBoard(); });
   $('boardGroup').addEventListener('change', e => { boardGroup = e.target.value; renderBoard(); });
+  $('boardSwim').addEventListener('change', e => { boardSwim = e.target.value; renderBoard(); });
   $('boardBg').addEventListener('change', e => { boardBg = e.target.value; setBoardBg(boardBg); renderBoard(); });
   $('backlogProj').addEventListener('change', e => { projektFilter = e.target.value; renderBacklog(); });
   $('backlogSort').addEventListener('change', e => { backlogSort.key = e.target.value; renderBacklog(); });

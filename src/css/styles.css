@@ -422,6 +422,14 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 
 /* Kanban-Board (M3) */
 .board{display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding-bottom:10px}
+/* Swimlanes (Zeilen-Gruppierung) */
+.board.swim{display:block;overflow-x:auto}
+.swimlane{margin-bottom:18px}
+.swimlane:last-child{margin-bottom:0}
+.swim-h{display:inline-flex;align-items:center;gap:8px;margin:0 0 8px;font-weight:600;font-size:14px;color:var(--ink);position:sticky;left:0}
+.swim-h .swim-c{background:var(--grey-soft);color:var(--ink-soft);border-radius:20px;padding:1px 9px;font-size:11px;font-weight:600}
+.swim-cols{display:flex;gap:14px;align-items:flex-start;min-width:max-content}
+.board.swim .bcol{max-height:380px}
 .bcol{flex:0 0 286px;background:var(--bg);border:1px solid var(--line);border-radius:13px;display:flex;flex-direction:column;max-height:calc(100vh - 210px)}
 .bcol-head{display:flex;align-items:center;gap:8px;padding:13px 13px 11px;border-bottom:1px solid var(--line-soft)}
 .bcol-count{margin-left:auto;font-size:12px;font-weight:600;color:var(--ink-soft)}

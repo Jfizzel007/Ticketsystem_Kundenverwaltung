@@ -314,6 +314,19 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     note('Karte per Drag → Bereich „Netzwerk" (Kategorie gesetzt)');
   });
 
+  await step('board_swimlanes', async () => {
+    nav('board'); await waitFor(() => $('view-board').style.display !== 'none' && $('boardSwim'));
+    setSel($('boardGroup'), o => o.value === 'status'); await sleep(100);
+    setSel($('boardSwim'), o => o.value === 'zustaendig'); await sleep(200);
+    assert($('board').classList.contains('swim'), 'Swimlane-Modus nicht aktiv');
+    const lanes = document.querySelectorAll('#board .swimlane');
+    assert(lanes.length >= 1, 'Keine Swimlanes');
+    assert(lanes[0].querySelector('.swim-cols .bcol .bcol-body'), 'Lane ohne Status-Spalten');
+    note('Swimlanes (Zuständig): ' + lanes.length + ' Lanes mit Status-Spalten');
+    setSel($('boardSwim'), o => o.value === 'none'); await sleep(150);
+    assert(!$('board').classList.contains('swim'), 'Zurueck zu flachem Board fehlgeschlagen');
+  });
+
   // ───────── Filter / Ansicht / Bulk / Command-Palette / Kalender ─────────
   await step('filter_und_ansicht', async () => {
     nav('tickets'); await sleep(120); window.prompt = () => 'E2E Ansicht';
