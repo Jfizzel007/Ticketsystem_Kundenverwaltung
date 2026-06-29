@@ -25,6 +25,7 @@ export async function run() {
   t.ok('seed: ≥15 Tickets', sdTick.length >= 15);
   t.ok('seed: ≥1 Vorlage', sdVor.length >= 1);
   t.ok('seed: Technik-Ticket mit offener Kategorie vorhanden', sdTick.some(x => x.kategorie === '' && x.team_id === techId));
+  t.ok('seed: Ticket mit Datei-Anhang vorhanden', sdTick.some(x => (x.anhaenge || []).some(a => a && a.data && a.name)));
 
   // --- Projekte ---
   reset();

@@ -489,7 +489,7 @@ export function buildDemoData() {
       zustaendig: o.zustaendig || '', labels: o.labels || [], sprint_id: o.sprint_id || null,
       team_id: o.team_id || null, kategorie: o.kategorie || '', kunde_id: o.kunde_id || null,
       faellig: o.faellig || '', betrag: o.betrag ?? null, schaetzung_sek: o.schaetzung_sek ?? null,
-      wiederkehr: o.wiederkehr || '', checkliste: o.checkliste || [],
+      wiederkehr: o.wiederkehr || '', checkliste: o.checkliste || [], anhaenge: o.anhaenge || [],
       created_at, updated_at: created_at, reihenfolge: nrBy[pid],
     });
     let von = 'backlog';
@@ -506,9 +506,12 @@ export function buildDemoData() {
   const ck = (...items) => items.map(x => ({ id: uid(), text: x[0], erledigt: !!x[1] }));
   const wl = (tid, h, dayN, kommentar) => data.worklogs.push({ id: uid(), ticket_id: tid, sekunden: Math.round(h * 3600), started_at: day(dayN), kommentar, by: MOVER, created_at: daysAgo(dayN) });
   const km = (tid, text, dayN, by) => data.kommentare.push({ id: uid(), ticket_id: tid, text, by: by || MOVER, created_at: daysAgo(dayN) });
+  // Datei-Anhang (kleine, echte Inhalte als data-URL) — damit das Anhang-Feature im Demo sichtbar/ladbar ist.
+  const b64 = s => (typeof btoa === 'function' ? btoa(s) : Buffer.from(s, 'binary').toString('base64'));
+  const anh = (name, type, text, dayN) => ({ id: uid(), name, type, size: text.length, data: `data:${type};base64,${b64(text)}`, at: daysAgo(dayN) });
 
   // WEB · Sprint 24 (aktiv)
-  const tWarenkorb = addTicket({ projekt_id: pWeb.id, typ: 'bug', titel: 'Warenkorb verliert Artikel', prioritaet: 'hoch', zustaendig: 'S. Wagner', labels: ['shop', 'kritisch'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: 'Datenbank', kunde_id: kMust, faellig: day(1), betrag: 2400, schaetzung_sek: 8 * 3600, createdDay: 12, checkliste: ck(['Reproduziert', true], ['Ursache (Session-Cache)', true], ['Fix + Test', false]), chain: [{ status: 'todo', day: 10 }, { status: 'in_arbeit', day: 6 }, { status: 'review', day: 1 }] });
+  const tWarenkorb = addTicket({ projekt_id: pWeb.id, typ: 'bug', titel: 'Warenkorb verliert Artikel', prioritaet: 'hoch', zustaendig: 'S. Wagner', labels: ['shop', 'kritisch'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: 'Datenbank', kunde_id: kMust, faellig: day(1), betrag: 2400, schaetzung_sek: 8 * 3600, createdDay: 12, checkliste: ck(['Reproduziert', true], ['Ursache (Session-Cache)', true], ['Fix + Test', false]), anhaenge: [anh('Fehler-Log.csv', 'text/csv', 'Bestellnr,Artikel,Ursache\n10231,Schuhe,Session-Cache\n10244,Hose,Timeout\n', 8), anh('Stacktrace.txt', 'text/plain', 'NullPointerException at CartService.merge()\n  at line 142\n', 6)], chain: [{ status: 'todo', day: 10 }, { status: 'in_arbeit', day: 6 }, { status: 'review', day: 1 }] });
   const tLogin = addTicket({ projekt_id: pWeb.id, typ: 'aufgabe', titel: 'Login mit 2FA', prioritaet: 'hoch', zustaendig: 'T. Klein', labels: ['auth', 'security'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: '', schaetzung_sek: 10 * 3600, createdDay: 11, chain: [{ status: 'todo', day: 9 }, { status: 'in_arbeit', day: 5 }] });
   const tMobile = addTicket({ projekt_id: pWeb.id, typ: 'bug', titel: 'Mobile-Menü klemmt', prioritaet: 'mittel', zustaendig: 'R. Yilmaz', labels: ['frontend', 'mobile'], sprint_id: sWeb24.id, team_id: tTech.id, kategorie: 'Frontend', faellig: day(2), createdDay: 9, chain: [{ status: 'todo', day: 7 }, { status: 'in_arbeit', day: 3 }] });
   addTicket({ projekt_id: pWeb.id, typ: 'story', titel: 'Newsletter Double-Opt-in', prioritaet: 'niedrig', zustaendig: 'M. Schmidt', labels: ['marketing'], sprint_id: sWeb24.id, team_id: tCS.id, kategorie: 'Sonstiges', createdDay: 8, chain: [{ status: 'todo', day: 6 }] });
@@ -529,7 +532,7 @@ export function buildDemoData() {
   addTicket({ projekt_id: pApp.id, typ: 'aufgabe', titel: 'App-Store-Screenshots', prioritaet: 'niedrig', zustaendig: 'J. Brandt', team_id: tVer.id, kategorie: 'Demo', createdDay: 10 });
 
   // ERP · ERP Kickoff (geplant)
-  const tSap = addTicket({ projekt_id: pErp.id, typ: 'aufgabe', titel: 'SAP-Schnittstelle spezifizieren', prioritaet: 'hoch', zustaendig: 'A. Berger', labels: ['integration'], sprint_id: sErpK.id, team_id: tTech.id, kategorie: 'API', kunde_id: kMust, faellig: day(-5), betrag: 9500, createdDay: 6, chain: [{ status: 'todo', day: 3 }] });
+  const tSap = addTicket({ projekt_id: pErp.id, typ: 'aufgabe', titel: 'SAP-Schnittstelle spezifizieren', prioritaet: 'hoch', zustaendig: 'A. Berger', labels: ['integration'], sprint_id: sErpK.id, team_id: tTech.id, kategorie: 'API', kunde_id: kMust, faellig: day(-5), betrag: 9500, createdDay: 6, anhaenge: [anh('SAP-Anforderungen.csv', 'text/csv', 'Modul;Prioritaet\nFI;Hoch\nMM;Mittel\nSD;Niedrig\n', 4)], chain: [{ status: 'todo', day: 3 }] });
   addTicket({ projekt_id: pErp.id, typ: 'aufgabe', titel: 'Datenmodell abstimmen', prioritaet: 'mittel', zustaendig: 'S. Wagner', sprint_id: sErpK.id, team_id: tTech.id, kategorie: 'Datenbank', kunde_id: kMust, createdDay: 5 });
   addTicket({ projekt_id: pErp.id, typ: 'story', titel: 'Rollen & Rechte', prioritaet: 'mittel', createdDay: 8 });
 
