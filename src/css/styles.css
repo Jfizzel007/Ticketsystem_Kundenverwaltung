@@ -814,3 +814,26 @@ textarea.kfin{resize:vertical;min-height:54px;line-height:1.45}
 [data-skin="darkpro"] .pill{border-radius:6px}
 [data-skin="darkpro"] .tablewrap{box-shadow:none;border-radius:9px}
 [data-skin="darkpro"] .kampel-row{border-radius:8px}
+
+/* ============================================================
+   Skin „Top-Nav" — Sidebar wird zur horizontalen Leiste oben (Bento Schritt 2).
+   Inhalt bleibt 1:1, nur die Navigation wandert nach oben.
+   ============================================================ */
+[data-skin="topnav"] .app{display:flex;flex-direction:column}
+[data-skin="topnav"] .side{flex-direction:row;align-items:center;width:auto;height:auto;position:sticky;top:0;z-index:40;padding:9px 22px;gap:16px;border-right:none;border-bottom:1px solid rgba(255,255,255,.10);overflow-x:auto}
+[data-skin="topnav"] .brand{order:0;margin:0;flex:none}
+[data-skin="topnav"] .nav{order:1;flex-direction:row;gap:2px;flex:1;min-width:0;overflow-x:auto}
+[data-skin="topnav"] .nav button{white-space:nowrap;overflow:visible;gap:0;padding:8px 11px;border-radius:8px}
+[data-skin="topnav"] .nav button svg{display:none}   /* Text-Tabs (sauberer in der Leiste) */
+[data-skin="topnav"] .curuser{order:2;margin:0;flex:none}
+[data-skin="topnav"] .curuser label{display:none}
+[data-skin="topnav"] .curuser select{min-width:120px}
+[data-skin="topnav"] .foot{order:3;flex-direction:row;margin:0;padding:0;border:none;gap:2px;flex:none}
+[data-skin="topnav"] .foot button{font-size:0;padding:8px;border-radius:8px}
+[data-skin="topnav"] .foot button svg{width:16px;height:16px}
+[data-skin="topnav"] .themes{display:none}   /* Farbpunkte: in der Leiste ausgeblendet (per anderem Skin wählbar) */
+[data-skin="topnav"] .skins{order:4;margin:0;flex:none}
+[data-skin="topnav"] .skins .slabel{display:none}
+[data-skin="topnav"] .skins .skinrow{flex-wrap:nowrap}
+[data-skin="topnav"] .skins .skinrow button{font-size:10.5px;padding:4px 9px}
+[data-skin="topnav"] .main{padding:28px 32px 70px}

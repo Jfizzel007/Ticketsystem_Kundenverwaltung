@@ -11,6 +11,7 @@ const SKINS = [
   { id: 'soft',     label: 'Soft' },
   { id: 'pro',      label: 'Pro' },
   { id: 'darkpro',  label: 'Dark Pro' },
+  { id: 'topnav',   label: 'Top-Nav' },
 ];
 
 // id muss zu den :root[data-theme="..."]-Blöcken in styles.css passen.
