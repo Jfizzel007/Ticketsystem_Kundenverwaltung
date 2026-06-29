@@ -4,6 +4,7 @@
 
 import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
+import { STATUS as KUNDE_STATUS, AMPEL } from './kundeschema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
 import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, rerenderDetailIfOpen } from './kunden.js';
@@ -269,6 +270,77 @@ function render() {
   $('ticketSub').textContent = shown.length === tickets.length
     ? `${tickets.length} ${tickets.length === 1 ? 'Ticket' : 'Tickets'}`
     : `${shown.length} von ${tickets.length} Tickets`;
+}
+
+// --- Bento-Dashboard (Konzept 2): Kachel-Startseite, buendelt mehrere Module ----
+const DASH_MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function dashTicketMini(x) {
+  return `<div class="bmini" data-id="${esc(x.id)}"><span class="bm-nr mono">${esc(ticketKey(x, projMap))}</span><span class="bm-t">${x.titel ? esc(x.titel) : '—'}</span></div>`;
+}
+function renderDashboard() {
+  const host = $('dashboardBody');
+  if (!host) return;
+  const t = todayStr();
+  const active = tickets.filter(x => x.status !== 'erledigt');
+  const overdueT = tickets.filter(isOverdue);
+  const spr = activeSprint();
+  const sprTickets = spr ? tickets.filter(x => x.sprint_id === spr.id) : [];
+  const sprDone = sprTickets.filter(x => x.status === 'erledigt').length;
+
+  const kpis = [
+    ['Tickets aktiv', active.length, ''],
+    ['Kunden gesamt', kunden.length, ''],
+    ['Überfällig', overdueT.length, overdueT.length ? 'red' : ''],
+    ['Sprint-Fortschritt', spr ? `${sprDone} / ${sprTickets.length}` : '–', ''],
+  ];
+  const kpiHtml = kpis.map(([l, v, cls]) =>
+    `<div class="bento-kpi"><div class="bk-l">${esc(l)}</div><div class="bk-n ${cls}">${esc(String(v))}</div></div>`).join('');
+
+  const boardPool = spr ? sprTickets : active;
+  const boardCols = ['todo', 'in_arbeit', 'blockiert'].map(cid => {
+    const s = find(STATUS, cid);
+    const all = boardPool.filter(x => x.status === cid);
+    const cards = all.slice(0, 3).map(dashTicketMini).join('') || '<div class="bm-empty">—</div>';
+    return `<div class="bcol"><div class="bcol-h"><span class="bcol-t" style="color:${s.color}">${esc(s.label)}</span><span class="bcol-c">${all.length}</span></div>${cards}</div>`;
+  }).join('');
+
+  const overdueK = kunden.filter(k => k.naechster && k.naechster < t && k.status !== 'live')
+    .sort((a, b) => a.naechster.localeCompare(b.naechster)).slice(0, 2);
+  const todoToday = [];
+  kunden.forEach(k => (k.todos || []).forEach(td => { if (!td.erledigt && td.faellig && td.faellig <= t) todoToday.push({ k, td }); }));
+  const heuteRows = [
+    ...overdueK.map(k => `<div class="bli over"><div class="bli-t">${esc(k.kunde)} · überfällig</div><div class="bli-s">${esc((find(KUNDE_STATUS, k.status) || {}).label || '')}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}</div></div>`),
+    ...todoToday.slice(0, 3).map(({ k, td }) => `<div class="bli"><div class="bli-t">○ ${esc(td.text)}</div><div class="bli-s">${esc(k.kunde)}${td.faellig ? ' · fällig ' + esc(fmtD(td.faellig)) : ''}</div></div>`),
+  ];
+  const heuteHtml = heuteRows.length ? heuteRows.join('') : '<div class="bli"><div class="bli-t">Alles erledigt 🎉</div></div>';
+
+  const kStatusHtml = kunden.slice(0, 5).map(k => {
+    const ks = find(KUNDE_STATUS, k.status);
+    const amp = AMPEL.find(a => a.id === k.ampel);
+    return `<div class="bkrow"><span class="bk-amp" style="background:${amp ? amp.color : 'var(--line)'}"></span><span class="bk-name">${esc(k.kunde)}</span><span class="pill" style="background:${ks.soft};color:${ks.color}">${esc(ks.label)}</span></div>`;
+  }).join('') || '<div class="bli">Noch keine Kunden</div>';
+
+  const now = new Date(t + 'T00:00:00');
+  const y = now.getFullYear(), m = now.getMonth(), todayD = now.getDate();
+  const startDow = (new Date(y, m, 1).getDay() + 6) % 7;
+  const dim = new Date(y, m + 1, 0).getDate();
+  const mp = `${y}-${String(m + 1).padStart(2, '0')}`;
+  const dueDays = new Set();
+  tickets.forEach(x => { if (x.faellig && x.faellig.startsWith(mp)) dueDays.add(+x.faellig.slice(8, 10)); });
+  const dueCount = tickets.filter(x => x.faellig && x.faellig.startsWith(mp)).length;
+  let cells = '';
+  for (let i = 0; i < startDow; i++) cells += '<span class="cal-d empty"></span>';
+  for (let d = 1; d <= dim; d++) cells += `<span class="cal-d ${d === todayD ? 'today' : ''} ${dueDays.has(d) ? 'due' : ''}">${d}</span>`;
+  const calHtml = `<div class="cal-dow">${['M', 'D', 'M', 'D', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div><div class="cal-foot">${dueCount} Tickets mit Fälligkeit im ${DASH_MON[m]}</div>`;
+
+  host.innerHTML =
+    `<div class="bento-kpis">${kpiHtml}</div>` +
+    `<div class="bento-grid">
+      <div class="bpanel bp-board"><div class="bp-h" data-goto="board">Board${spr ? ' · ' + esc(spr.name) : ''}<span class="bp-go">→</span></div><div class="bmini-cols">${boardCols}</div></div>
+      <div class="bpanel"><div class="bp-h" data-goto="heute">Heute<span class="bp-go">→</span></div><div class="bli-list">${heuteHtml}</div></div>
+      <div class="bpanel"><div class="bp-h" data-goto="kundenliste">Kunden · Status<span class="bp-go">→</span></div><div class="bk-list">${kStatusHtml}</div></div>
+      <div class="bpanel bp-cal"><div class="bp-h" data-goto="kalender">Kalender · ${DASH_MON[m]}<span class="bp-go">→</span></div>${calHtml}</div>
+    </div>`;
 }
 
 function fillFilters() {
@@ -789,6 +861,7 @@ let cmdkItems = [], cmdkSel = 0;
 function cmdkActions() {
   return [
     { label: 'Neues Ticket', sub: 'Aktion', run: () => openNew() },
+    { label: 'Dashboard', sub: 'Ansicht', run: () => showView('dashboard') },
     { label: 'Tickets', sub: 'Ansicht', run: () => showView('tickets') },
     { label: 'Board', sub: 'Ansicht', run: () => showView('board') },
     { label: 'Backlog', sub: 'Ansicht', run: () => showView('backlog') },
@@ -827,7 +900,8 @@ function runCmdk(i) { const it = cmdkItems[i]; if (!it) return; closeCmdk(); it.
 
 // Aktive Ansicht rendern.
 function renderActive() {
-  if (view === 'board') renderBoard();
+  if (view === 'dashboard') renderDashboard();
+  else if (view === 'board') renderBoard();
   else if (view === 'backlog') renderBacklog();
   else if (view === 'reports') renderReports();
   else if (view === 'kalender') renderKalender();
@@ -841,6 +915,7 @@ function renderActive() {
 function showView(v) {
   if (v === 'kunden' && !currentUserCanSeeKunden()) v = 'kundenliste';   // CS-Schutz
   view = v;
+  $('view-dashboard').style.display = v === 'dashboard' ? '' : 'none';
   $('view-tickets').style.display = v === 'tickets' ? '' : 'none';
   $('view-board').style.display = v === 'board' ? '' : 'none';
   $('view-backlog').style.display = v === 'backlog' ? '' : 'none';
@@ -1847,6 +1922,13 @@ function wire() {
     setTicketLayout(ticketLayout);
     applyTicketLayoutBtns();
     render();
+  });
+  // Bento-Dashboard: Ticket-Kachel öffnet Detail, Panel-Kopf führt zur vollen Ansicht
+  $('dashboardBody').addEventListener('click', e => {
+    const mini = e.target.closest('.bmini');
+    if (mini) { openDetail(mini.dataset.id); return; }
+    const h = e.target.closest('.bp-h[data-goto]');
+    if (h) showView(h.dataset.goto);
   });
 
   $('board').addEventListener('click', e => {

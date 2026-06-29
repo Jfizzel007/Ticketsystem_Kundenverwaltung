@@ -40,6 +40,9 @@
     </div>
     <nav class="nav">
       <!-- Backlog, Reports folgen ab Meilenstein 4. -->
+      <button data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard
+      </button>
       <button data-view="tickets" class="active">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>Tickets
       </button>
@@ -79,6 +82,11 @@
   </aside>
 
   <main class="main">
+    <section id="view-dashboard" style="display:none">
+      <div class="head"><div><h1>Dashboard</h1><div class="sub">Alles auf einen Blick — Board, Heute, Kunden &amp; Kalender.</div></div></div>
+      <div id="dashboardBody"></div>
+    </section>
+
     <section id="view-tickets">
       <div class="head">
         <div>

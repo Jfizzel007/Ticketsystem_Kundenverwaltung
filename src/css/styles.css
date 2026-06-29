@@ -365,6 +365,45 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 .lrow .lzu{width:30px;flex:none;display:flex;justify-content:center}
 .lrow .lprio{flex:none}
 .lrow .lstatus{flex:none;width:90px;justify-content:center}
+
+/* Bento-Dashboard (Konzept 2): Kachel-Startseite */
+.bento-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.bento-kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.bento-kpi .bk-l{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:600}
+.bento-kpi .bk-n{font-family:'Fraunces',serif;font-size:30px;font-weight:500;line-height:1;margin-top:8px}
+.bento-kpi .bk-n.red{color:var(--red)}
+.bento-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;align-items:start}
+.bpanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow);min-width:0}
+.bp-h{display:flex;align-items:center;font-weight:600;font-size:14px;margin-bottom:12px;cursor:pointer;color:var(--ink)}
+.bp-h .bp-go{margin-left:auto;color:var(--ink-soft);font-size:15px}
+.bp-h:hover .bp-go{color:var(--accent)}
+.bmini-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.bcol-h{display:flex;align-items:center;gap:6px;margin-bottom:7px}
+.bcol-t{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.bcol-c{margin-left:auto;font-size:11px;color:var(--ink-soft)}
+.bmini{background:var(--bg);border:1px solid var(--line-soft);border-radius:8px;padding:8px 9px;margin-bottom:7px;cursor:pointer;transition:.1s}
+.bmini:hover{border-color:var(--accent)}
+.bmini .bm-nr{display:block;font-size:10.5px;color:var(--ink-soft)}
+.bmini .bm-t{display:block;font-size:12.5px;font-weight:500;margin-top:2px;line-height:1.25}
+.bm-empty{color:var(--ink-soft);font-size:12px;padding:6px 2px}
+.bli-list,.bk-list{display:flex;flex-direction:column;gap:8px}
+.bli{padding:9px 11px;border:1px solid var(--line-soft);border-radius:9px}
+.bli.over{background:var(--red-soft);border-color:transparent}
+.bli .bli-t{font-size:13px;font-weight:600}
+.bli.over .bli-t{color:var(--red)}
+.bli .bli-s{font-size:11.5px;color:var(--ink-soft);margin-top:2px}
+.bkrow{display:flex;align-items:center;gap:9px}
+.bkrow .bk-amp{width:9px;height:9px;border-radius:50%;flex:none}
+.bkrow .bk-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;font-weight:500}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px}
+.cal-dow span{text-align:center;font-size:10px;color:var(--ink-soft);font-weight:600}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal-d{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:12px;border-radius:7px;color:var(--ink)}
+.cal-d.empty{visibility:hidden}
+.cal-d.due{background:var(--red-soft);color:var(--red);font-weight:600}
+.cal-d.today{outline:2px solid var(--accent);outline-offset:-2px;font-weight:700}
+.cal-foot{margin-top:10px;font-size:12px;color:var(--ink-soft)}
+@media(max-width:980px){.bento-kpis{grid-template-columns:repeat(2,1fr)}.bento-grid{grid-template-columns:1fr}.bmini-cols{grid-template-columns:1fr}}
 .pill .pd{width:6px;height:6px;border-radius:50%}
 .ltag{font-size:11px;font-weight:500;padding:2px 8px;border-radius:6px;background:var(--grey-soft);color:var(--ink-soft);border:1px solid var(--line)}
 

@@ -416,6 +416,26 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     assert(!$('cards').classList.contains('list'), 'Zurueck zu Karten fehlgeschlagen');
     note('Zeile öffnet Detail; Karten ↔ Liste umschaltbar');
   });
+
+  await step('dashboard_bento', async () => {
+    nav('dashboard');
+    await waitFor(() => $('view-dashboard').style.display !== 'none' && document.querySelectorAll('#dashboardBody .bento-kpi').length >= 4);
+    assert(document.querySelectorAll('#dashboardBody .bento-kpi').length === 4, 'KPI-Kacheln fehlen');
+    assert(document.querySelector('#dashboardBody .bp-board'), 'Board-Modul fehlt');
+    assert(document.querySelectorAll('#dashboardBody .bkrow').length >= 1, 'Kunden-Modul leer');
+    assert(document.querySelectorAll('#dashboardBody .cal-grid .cal-d').length > 20, 'Kalender-Modul fehlt');
+    note('KPIs=4, Board/Kunden/Kalender-Module vorhanden');
+    const mini = document.querySelector('#dashboardBody .bmini');
+    assert(mini, 'Keine Ticket-Kachel im Board-Modul');
+    mini.click(); await waitFor(() => $('ov').classList.contains('show'));
+    assert($('ov').classList.contains('show'), 'Ticket-Kachel öffnet kein Detail');
+    $('mClose').click(); await sleep(80);
+    nav('dashboard'); await sleep(120);
+    document.querySelector('#dashboardBody .bp-h[data-goto="board"]').click(); await sleep(120);
+    assert($('view-board').style.display !== 'none', 'Panel-Kopf navigiert nicht zum Board');
+    note('Kachel öffnet Detail; Panel-Kopf navigiert zur vollen Ansicht');
+    nav('tickets'); await sleep(100);   // Ansicht für Folgeschritte (wiederkehr/cleanup) wiederherstellen
+  });
   await step('csv_export', async () => {
     const n = errors.length; $('csvBtn').click(); await sleep(150);
     assert(errors.length === n, 'CSV-Export warf Fehler'); note('CSV-Export ohne Fehler ausgelöst');
