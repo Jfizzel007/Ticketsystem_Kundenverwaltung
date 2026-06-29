@@ -481,17 +481,29 @@ async function bulkDelete() {
 
 // --- Aktivitätsverlauf am Ticket (E.4) ---------------------------------------
 
-function renderActivity(list) {
+// Vollständiger Aktivitäts-Verlauf: bündelt vorhandene Daten (erstellt, Statuswechsel,
+// Zeitbuchungen, Kommentare, Anhänge/Fotos) chronologisch — neueste zuerst.
+function renderActivity(t, kom) {
   const host = $('activityListe');
-  if (!list.length) { host.innerHTML = '<div class="sub">Noch keine Statuswechsel.</div>'; return; }
-  host.innerHTML = list.slice().sort((a, b) => (a.at || '').localeCompare(b.at || '')).map(tr => {
+  if (!host || !t) return;
+  const ev = [];
+  if (t.created_at) ev.push({ at: t.created_at, ic: '✨', html: 'Ticket erstellt', by: '' });
+  transitions.filter(x => x.ticket_id === t.id).forEach(tr => {
     const von = find(STATUS, tr.von), nach = find(STATUS, tr.nach);
-    return `<div class="actrow">
-      <span class="wl-date">${esc(fmtDate(tr.at))}</span>
-      <span class="wl-note">${pill(von.label, von.soft, von.color)} → ${pill(nach.label, nach.soft, nach.color)}</span>
-      <span class="cv" style="color:var(--ink-soft)">${esc(tr.by || '')}</span>
-    </div>`;
-  }).join('');
+    ev.push({ at: tr.at, ic: '🔄', html: `${pill(von.label, von.soft, von.color)} → ${pill(nach.label, nach.soft, nach.color)}`, by: tr.by || '' });
+  });
+  worklogs.filter(w => w.ticket_id === t.id).forEach(w =>
+    ev.push({ at: w.created_at, ic: '⏱', html: `${esc(fmtDur(w.sekunden))} gebucht${w.kommentar ? ' · ' + esc(w.kommentar) : ''}`, by: w.by || '' }));
+  (kom || []).forEach(k => {
+    const txt = (k.text || '').replace(/\s+/g, ' ').trim();
+    ev.push({ at: k.created_at, ic: '💬', html: 'Kommentar: ' + esc(txt.slice(0, 70)) + (txt.length > 70 ? '…' : ''), by: k.by || '' });
+  });
+  (t.anhaenge || []).forEach(a => ev.push({ at: a.at, ic: '📎', html: 'Anhang: ' + esc(a.name || ''), by: '' }));
+  (t.fotos || []).forEach(f => ev.push({ at: f.at, ic: '🖼', html: 'Foto: ' + esc(f.name || ''), by: '' }));
+  if (!ev.length) { host.innerHTML = '<div class="sub">Noch keine Aktivität.</div>'; return; }
+  ev.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  host.innerHTML = ev.map(e =>
+    `<div class="actrow"><span class="act-ic">${e.ic}</span><span class="wl-note">${e.html}</span><span class="act-meta">${e.by ? esc(e.by) + ' · ' : ''}${esc(fmtDate(e.at))}</span></div>`).join('');
 }
 
 // --- Abhängigkeiten / Blocker (G.1) ------------------------------------------
@@ -1272,7 +1284,7 @@ async function openDetail(id) {
     $('mTitle').textContent = key;
     $('mKey').textContent = key;
 
-    renderKommentare(await store.listKommentare(id));
+    { const kom = await store.listKommentare(id); renderKommentare(kom); renderActivity(t, kom); }
     $('f_kommentar').value = '';
     $('f_kommentar').classList.remove('invalid');
 
@@ -1282,7 +1294,7 @@ async function openDetail(id) {
     renderCheckliste(t.checkliste || []);
     renderFotos(t.fotos || []);
     renderAnhaenge(t.anhaenge || []);
-    renderActivity(transitions.filter(x => x.ticket_id === id));
+    renderActivity(t, []);   // sofort (ohne Kommentare); voller Feed nach dem Laden unten
     $('f_checkitem').value = '';
     $('f_wl_dauer').value = '';
     $('f_wl_dauer').classList.remove('invalid');
@@ -1416,7 +1428,7 @@ async function addComment() {
     await store.addKommentar(currentTicket.id, { text });
     $('f_kommentar').value = '';
     $('f_kommentar').classList.remove('invalid');
-    renderKommentare(await store.listKommentare(currentTicket.id));
+    { const kom = await store.listKommentare(currentTicket.id); renderKommentare(kom); renderActivity(currentTicket, kom); }
     toast('Kommentar hinzugefügt.');
   } catch (e) {
     toast('Fehler beim Speichern des Kommentars.');

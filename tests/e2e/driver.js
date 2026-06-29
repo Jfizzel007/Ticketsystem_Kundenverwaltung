@@ -224,6 +224,9 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     const md = $('kommentarListe').querySelector('.md').innerHTML;
     note('Markdown gerendert: ' + md.slice(0, 60));
     assert(md.includes('<strong>fett</strong>') && md.includes('<code>code</code>'), 'Markdown nicht gerendert');
+    const act = $('activityListe').textContent;
+    assert(/Kommentar:/.test(act) && /erstellt/.test(act), 'Aktivitäts-Verlauf zeigt Kommentar/Erstellung nicht');
+    note('Aktivitäts-Verlauf: Erstellung + Kommentar gebündelt');
     $('mClose').click(); await sleep(60);
   });
 
