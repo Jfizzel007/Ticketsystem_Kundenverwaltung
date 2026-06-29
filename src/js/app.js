@@ -542,7 +542,7 @@ function boardCardHtml(t) {
     <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
     ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
     <div class="bcard-foot">
-      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${recurBadge(t)}${blockBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
+      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${anhangBadge(t)}${recurBadge(t)}${blockBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
       ${t.zustaendig ? avatar(t.zustaendig) : ''}
     </div>
   </div>`;
@@ -1123,6 +1123,76 @@ function openLightbox(id) {
 }
 function closeLightbox() { $('fotoLightbox').classList.remove('show'); $('fotoLightboxImg').src = ''; }
 
+// --- Datei-Anhänge (beliebige Dateien, herunterladbar) -----------------------
+const ANH_MAX_CHARS = 4_500_000;   // grobe lokale Obergrenze (localStorage)
+const ANH_WARN_BYTES = 1_500_000;  // ab hier Hinweis (base64 bläht localStorage stark)
+function fmtBytes(n) {
+  if (n == null) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error || new Error('Datei konnte nicht gelesen werden.'));
+    r.readAsDataURL(file);
+  });
+}
+function anhIcon(a) {
+  const n = (a.name || '').toLowerCase(), ty = a.type || '';
+  if (ty.startsWith('image/')) return '🖼';
+  if (/\.(xlsx?|csv|ods)$/.test(n) || ty.includes('sheet') || ty.includes('excel')) return '📊';
+  if (/\.(docx?|odt|rtf)$/.test(n) || ty.includes('word')) return '📝';
+  if (/\.pdf$/.test(n) || ty.includes('pdf')) return '📕';
+  if (/\.(zip|rar|7z|tar|gz)$/.test(n)) return '🗜';
+  if (/\.(txt|md|log)$/.test(n) || ty.startsWith('text/')) return '📄';
+  return '📎';
+}
+function renderAnhaenge(list) {
+  $('anhSum').textContent = list.length ? `${list.length} Datei${list.length === 1 ? '' : 'en'}` : 'Keine Anhänge.';
+  $('anhList').innerHTML = list.map(a =>
+    `<div class="anh-row">
+      <span class="anh-ic">${anhIcon(a)}</span>
+      <span class="anh-name" title="${esc(a.name || '')}">${esc(a.name || 'Datei')}</span>
+      <span class="anh-size">${esc(fmtBytes(a.size))}</span>
+      <a class="anh-dl" href="${a.data}" download="${esc(a.name || 'datei')}" title="Herunterladen">⬇</a>
+      <button class="anh-del" data-id="${esc(a.id)}" title="Entfernen">✕</button>
+    </div>`).join('');
+}
+async function addAnhaenge(files) {
+  if (!currentTicket || !currentTicket.id || !files || !files.length) return;
+  const btn = $('addAnhBtn'); btn.disabled = true;
+  let added = 0;
+  try {
+    for (const f of files) {
+      if (f.size > ANH_WARN_BYTES) toast(`„${f.name}" ist groß (${fmtBytes(f.size)}) — lokal nur begrenzt möglich.`);
+      let dataUrl;
+      try { dataUrl = await fileToDataUrl(f); }
+      catch (e) { toast('Datei konnte nicht gelesen werden.'); console.error(e); continue; }
+      const anhaenge = [...(currentTicket.anhaenge || []), { id: uiId(), name: f.name || 'Datei', type: f.type || '', size: f.size || 0, data: dataUrl, at: new Date().toISOString() }];
+      if (JSON.stringify(anhaenge).length > ANH_MAX_CHARS) { toast('Lokales Anhang-Limit erreicht — bitte Backup/Phase-2-Backend.'); break; }
+      try { currentTicket = await store.saveTicket({ ...currentTicket, anhaenge }); added++; }
+      catch (e) { toast(e && e.code === 'QUOTA' ? 'Speicher voll — Anhang nicht gespeichert.' : 'Speichern fehlgeschlagen.'); console.error(e); break; }
+    }
+    renderAnhaenge(currentTicket.anhaenge || []);
+    if (added) { await refresh(); toast(`${added} Datei${added === 1 ? '' : 'en'} angehängt.`); }
+  } finally { btn.disabled = false; }
+}
+async function deleteAnhang(id) {
+  if (!currentTicket || !currentTicket.id) return;
+  try {
+    currentTicket = await store.saveTicket({ ...currentTicket, anhaenge: (currentTicket.anhaenge || []).filter(a => a.id !== id) });
+    renderAnhaenge(currentTicket.anhaenge || []);
+    await refresh();
+  } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+function anhangBadge(t) {
+  const n = (t.anhaenge || []).length;
+  return n ? `<span class="ckbadge" title="${n} Anhang/Anhänge">📎 ${n}</span>` : '';
+}
+
 // Foto-Anzahl-Badge für Karten.
 function fotoBadge(t) {
   const n = (t.fotos || []).length;
@@ -1211,6 +1281,7 @@ async function openDetail(id) {
     renderBlockers();
     renderCheckliste(t.checkliste || []);
     renderFotos(t.fotos || []);
+    renderAnhaenge(t.anhaenge || []);
     renderActivity(transitions.filter(x => x.ticket_id === id));
     $('f_checkitem').value = '';
     $('f_wl_dauer').value = '';
@@ -2056,6 +2127,10 @@ function wire() {
     const thumb = e.target.closest('.foto-thumb'); if (thumb) return openLightbox(thumb.dataset.id);
   });
   $('fotoLightbox').addEventListener('click', closeLightbox);
+  // Datei-Anhänge (Download-Link funktioniert nativ über <a download>)
+  $('addAnhBtn').addEventListener('click', () => $('f_anh').click());
+  $('f_anh').addEventListener('change', e => { addAnhaenge([...e.target.files]); e.target.value = ''; });
+  $('anhList').addEventListener('click', e => { const del = e.target.closest('.anh-del'); if (del) deleteAnhang(del.dataset.id); });
   $('addCheckBtn').addEventListener('click', addCheckItem);
   $('f_checkitem').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCheckItem(); } });
   $('checklisteListe').addEventListener('change', e => { const c = e.target.closest('.ck-toggle'); if (c) toggleCheckItem(c.dataset.id); });

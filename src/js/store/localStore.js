@@ -106,6 +106,7 @@ function normalizeTicket(t) {
   if (o.betrag === undefined)       o.betrag = null;    // Betrag in € (Zahl) oder null (D.1)
   if (!Array.isArray(o.checkliste)) o.checkliste = [];  // Subtasks {id,text,erledigt} (D.3)
   if (!Array.isArray(o.fotos))      o.fotos = [];       // Foto-Anhänge (data-URLs) (D.4)
+  if (!Array.isArray(o.anhaenge))   o.anhaenge = [];     // Datei-Anhänge {id,name,type,size,data,at} (beliebige Dateien)
   if (o.wiederkehr == null)         o.wiederkehr = '';  // '' | woechentlich | monatlich | quartalsweise | jaehrlich (F.3)
   if (!Array.isArray(o.blockiert_von)) o.blockiert_von = [];   // ticket-ids, die dieses Ticket blockieren (G.1)
   if (o.schaetzung_sek === undefined)  o.schaetzung_sek = null; // Zeitschätzung in Sekunden (G.4)
@@ -302,6 +303,7 @@ export async function moveTicket(id, changes = {}) {
         faellig: shiftDate(ticket.faellig, ticket.wiederkehr),
         checkliste: (ticket.checkliste || []).map(it => ({ id: uid(), text: it.text, erledigt: false })),
         fotos: [],
+        anhaenge: [],
       }));
     }
     write(data);

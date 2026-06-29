@@ -272,6 +272,23 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     $('mClose').click(); await sleep(60);
   });
 
+  await step('ticket_anhang', async () => {
+    await openTicket(TICKET);
+    const file = new File(['Spalte1,Spalte2\n1,2\n'], 'kundenliste.csv', { type: 'text/csv' });
+    const dt = new DataTransfer(); dt.items.add(file);
+    $('f_anh').files = dt.files; fire($('f_anh'), 'change');
+    await waitFor(() => $('anhList').querySelectorAll('.anh-row').length === 1);
+    const row = $('anhList').querySelector('.anh-row');
+    assert(row.querySelector('.anh-name').textContent.includes('kundenliste.csv'), 'Anhang-Name fehlt');
+    const dl = row.querySelector('.anh-dl');
+    assert(dl && dl.getAttribute('download') === 'kundenliste.csv' && dl.getAttribute('href').startsWith('data:'), 'Download-Link fehlt/ungueltig');
+    note('Anhang (CSV) hochgeladen + Download-Link vorhanden');
+    row.querySelector('.anh-del').click();
+    await waitFor(() => $('anhList').querySelectorAll('.anh-row').length === 0);
+    $('mClose').click(); await sleep(60);
+    note('Anhang wieder entfernt');
+  });
+
   // ───────── Board: Status-Drag + Bereich-Drag ─────────
   await step('board_status_drag', async () => {
     nav('board'); await waitFor(() => $('view-board').style.display !== 'none');

@@ -42,7 +42,9 @@ export async function run() {
     const b = await S.saveTicket({ projekt_id: p.id, titel: 'B' });
     t.eq('ticket: nextNr pro Projekt', [a.nr, b.nr], [1, 2]);
     t.eq('ticket: status default backlog', a.status, 'backlog');
-    t.eq('ticket: list-felder leer-array', [a.labels, a.checkliste, a.fotos, a.blockiert_von], [[], [], [], []]);
+    t.eq('ticket: list-felder leer-array', [a.labels, a.checkliste, a.fotos, a.blockiert_von, a.anhaenge], [[], [], [], [], []]);
+    const wa = await S.saveTicket({ ...a, anhaenge: [{ id: 'x', name: 'liste.csv', type: 'text/csv', size: 12, data: 'data:text/csv;base64,YQ==' }] });
+    t.eq('ticket: anhaenge persistiert', (await S.getTicket(wa.id)).anhaenge.length, 1);
     t.eq('ticket: neue felder default', [a.faellig, a.betrag, a.wiederkehr, a.schaetzung_sek, a.team_id, a.kategorie], ['', null, '', null, null, '']);
     // Update erhält nr/created_at, ändert NICHT status (nur moveTicket)
     const upd = await S.saveTicket({ ...a, status: 'erledigt', titel: 'A2' });
