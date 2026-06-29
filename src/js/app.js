@@ -305,21 +305,29 @@ function renderDashboard() {
     return `<div class="bcol"><div class="bcol-h"><span class="bcol-t" style="color:${s.color}">${esc(s.label)}</span><span class="bcol-c">${all.length}</span></div>${cards}</div>`;
   }).join('');
 
-  const overdueK = kunden.filter(k => k.naechster && k.naechster < t && k.status !== 'live')
-    .sort((a, b) => a.naechster.localeCompare(b.naechster)).slice(0, 2);
-  const todoToday = [];
-  kunden.forEach(k => (k.todos || []).forEach(td => { if (!td.erledigt && td.faellig && td.faellig <= t) todoToday.push({ k, td }); }));
-  const heuteRows = [
-    ...overdueK.map(k => `<div class="bli over"><div class="bli-t">${esc(k.kunde)} · überfällig</div><div class="bli-s">${esc((find(KUNDE_STATUS, k.status) || {}).label || '')}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}</div></div>`),
-    ...todoToday.slice(0, 3).map(({ k, td }) => `<div class="bli"><div class="bli-t">○ ${esc(td.text)}</div><div class="bli-s">${esc(k.kunde)}${td.faellig ? ' · fällig ' + esc(fmtD(td.faellig)) : ''}</div></div>`),
-  ];
-  const heuteHtml = heuteRows.length ? heuteRows.join('') : '<div class="bli"><div class="bli-t">Alles erledigt 🎉</div></div>';
-
-  const kStatusHtml = kunden.slice(0, 5).map(k => {
-    const ks = find(KUNDE_STATUS, k.status);
-    const amp = AMPEL.find(a => a.id === k.ampel);
-    return `<div class="bkrow"><span class="bk-amp" style="background:${amp ? amp.color : 'var(--line)'}"></span><span class="bk-name">${esc(k.kunde)}</span><span class="pill" style="background:${ks.soft};color:${ks.color}">${esc(ks.label)}</span></div>`;
-  }).join('') || '<div class="bli">Noch keine Kunden</div>';
+  // Kundennahe Kacheln (Heute-To-dos, Kunden-Status) nur für Customer Success — konsistent
+  // zur Kunden-Sperre. Für Nicht-CS werden die Daten gar nicht erst in den DOM gerendert.
+  const canKunden = currentUserCanSeeKunden();
+  const csHint = '<div class="bli"><div class="bli-t">Nur für Customer Success sichtbar</div></div>';
+  let heuteHtml, kStatusHtml;
+  if (!canKunden) {
+    heuteHtml = csHint; kStatusHtml = csHint;
+  } else {
+    const overdueK = kunden.filter(k => k.naechster && k.naechster < t && k.status !== 'live')
+      .sort((a, b) => a.naechster.localeCompare(b.naechster)).slice(0, 2);
+    const todoToday = [];
+    kunden.forEach(k => (k.todos || []).forEach(td => { if (!td.erledigt && td.faellig && td.faellig <= t) todoToday.push({ k, td }); }));
+    const heuteRows = [
+      ...overdueK.map(k => `<div class="bli over"><div class="bli-t">${esc(k.kunde)} · überfällig</div><div class="bli-s">${esc((find(KUNDE_STATUS, k.status) || {}).label || '')}${k.verantwortlich ? ' · ' + esc(k.verantwortlich) : ''}</div></div>`),
+      ...todoToday.slice(0, 3).map(({ k, td }) => `<div class="bli"><div class="bli-t">○ ${esc(td.text)}</div><div class="bli-s">${esc(k.kunde)}${td.faellig ? ' · fällig ' + esc(fmtD(td.faellig)) : ''}</div></div>`),
+    ];
+    heuteHtml = heuteRows.length ? heuteRows.join('') : '<div class="bli"><div class="bli-t">Alles erledigt 🎉</div></div>';
+    kStatusHtml = kunden.slice(0, 5).map(k => {
+      const ks = find(KUNDE_STATUS, k.status);
+      const amp = AMPEL.find(a => a.id === k.ampel);
+      return `<div class="bkrow"><span class="bk-amp" style="background:${amp ? amp.color : 'var(--line)'}"></span><span class="bk-name">${esc(k.kunde)}</span><span class="pill" style="background:${ks.soft};color:${ks.color}">${esc(ks.label)}</span></div>`;
+    }).join('') || '<div class="bli">Noch keine Kunden</div>';
+  }
 
   const now = new Date(t + 'T00:00:00');
   const y = now.getFullYear(), m = now.getMonth(), todayD = now.getDate();
@@ -1197,6 +1205,7 @@ function fileToDataUrl(file) {
   });
 }
 function anhIcon(a) {
+  if (!a) return '📎';
   const n = (a.name || '').toLowerCase(), ty = a.type || '';
   if (ty.startsWith('image/')) return '🖼';
   if (/\.(xlsx?|csv|ods)$/.test(n) || ty.includes('sheet') || ty.includes('excel')) return '📊';
@@ -1207,13 +1216,14 @@ function anhIcon(a) {
   return '📎';
 }
 function renderAnhaenge(list) {
-  $('anhSum').textContent = list.length ? `${list.length} Datei${list.length === 1 ? '' : 'en'}` : 'Keine Anhänge.';
-  $('anhList').innerHTML = list.map(a =>
+  const items = (list || []).filter(a => a && a.id);   // Null-/Müll-Elemente (Fremd-Import) überspringen
+  $('anhSum').textContent = items.length ? `${items.length} Datei${items.length === 1 ? '' : 'en'}` : 'Keine Anhänge.';
+  $('anhList').innerHTML = items.map(a =>
     `<div class="anh-row">
       <span class="anh-ic">${anhIcon(a)}</span>
       <span class="anh-name" title="${esc(a.name || '')}">${esc(a.name || 'Datei')}</span>
       <span class="anh-size">${esc(fmtBytes(a.size))}</span>
-      <a class="anh-dl" href="${a.data}" download="${esc(a.name || 'datei')}" title="Herunterladen">⬇</a>
+      <a class="anh-dl" href="${esc(a.data || '')}" download="${esc(a.name || 'datei')}" title="Herunterladen">⬇</a>
       <button class="anh-del" data-id="${esc(a.id)}" title="Entfernen">✕</button>
     </div>`).join('');
 }
@@ -1252,7 +1262,7 @@ function anhangBadge(t) {
 // Foto-Anzahl-Badge für Karten.
 function fotoBadge(t) {
   const n = (t.fotos || []).length;
-  return n ? `<span class="ckbadge">📎 ${n}</span>` : '';
+  return n ? `<span class="ckbadge" title="${n} Foto(s)">🖼 ${n}</span>` : '';
 }
 // Wiederkehr-Badge (F.3).
 const WIEDERKEHR_LABEL = { woechentlich: 'wöchentlich', monatlich: 'monatlich', quartalsweise: 'quartalsweise', jaehrlich: 'jährlich' };
@@ -1338,7 +1348,8 @@ async function openDetail(id) {
     renderCheckliste(t.checkliste || []);
     renderFotos(t.fotos || []);
     renderAnhaenge(t.anhaenge || []);
-    renderActivity(t, []);   // sofort (ohne Kommentare); voller Feed nach dem Laden unten
+    // Aktivitäts-Verlauf wird oben (mit geladenen Kommentaren) gerendert — kein zweiter Aufruf hier,
+    // sonst würde er den Feed ohne Kommentare überschreiben (Reviewer-Befund).
     $('f_checkitem').value = '';
     $('f_wl_dauer').value = '';
     $('f_wl_dauer').classList.remove('invalid');

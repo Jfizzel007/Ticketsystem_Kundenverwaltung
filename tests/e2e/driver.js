@@ -155,11 +155,15 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     document.querySelector('#kliste tbody tr[data-id]').click(); await sleep(150);
     assert($('view-kunde').style.display === 'none', 'Kundendetail trotz Nicht-CS geöffnet');
     note('Technik-only: Reiter aus, Notizen-Spalte weg, kein Detail');
+    // Dashboard: kundennahe Kacheln (Heute/Kunden-Status) müssen für Nicht-CS gesperrt sein.
+    nav('dashboard'); await waitFor(() => document.querySelectorAll('#dashboardBody .bento-kpi').length >= 4);
+    assert(/Nur für Customer Success/.test($('dashboardBody').textContent), 'Dashboard zeigt Kundendaten für Nicht-CS');
+    note('Dashboard: Kunden-Kacheln für Nicht-CS gesperrt');
     // Zurück zu CS-Nutzer → alles wieder da.
     setUser('A. Berger');
     await waitFor(() => kbtn.style.display !== 'none');
     assert(kbtn.style.display !== 'none', 'Kunden-Reiter für CS nicht sichtbar');
-    nav('kundenliste'); await waitFor(() => document.querySelectorAll('#kliste tbody tr[data-id]').length > 0);
+    nav('kundenliste'); await waitFor(() => document.querySelector('#kliste th[data-k="notizenprio"]'));   // auf A.-Berger-Render warten (nicht auf veraltete Tabelle)
     assert(document.querySelector('#kliste th[data-k="notizenprio"]'), 'Notizen-Spalte für CS fehlt');
     note('CS (A. Berger): Reiter + Notizen-Spalte wieder da');
   });
@@ -227,6 +231,11 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     const act = $('activityListe').textContent;
     assert(/Kommentar:/.test(act) && /erstellt/.test(act), 'Aktivitäts-Verlauf zeigt Kommentar/Erstellung nicht');
     note('Aktivitäts-Verlauf: Erstellung + Kommentar gebündelt');
+    $('mClose').click(); await sleep(60);
+    // Re-Open: Verlauf muss den Kommentar SOFORT beim Öffnen zeigen (kein Überschreiben durch leeren Aufruf).
+    await openTicket(TICKET);
+    assert(/Kommentar:/.test($('activityListe').textContent), 'Verlauf zeigt Kommentar nach erneutem Öffnen nicht');
+    note('Verlauf zeigt Kommentar auch direkt beim Öffnen (nicht erst nach Aktion)');
     $('mClose').click(); await sleep(60);
   });
 
