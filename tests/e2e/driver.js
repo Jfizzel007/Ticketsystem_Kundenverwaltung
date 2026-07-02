@@ -428,6 +428,17 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
   });
 
   // ───────── Themes / CSV / Wiederkehr ─────────
+  await step('reports_erweitert', async () => {
+    nav('reports'); await waitFor(() => $('view-reports').style.display !== 'none' && $('reportBurndown').innerHTML.length > 0);
+    assert($('reportBurndown').querySelector('svg'), 'Burndown-SVG fehlt (aktiver Sprint vorhanden?)');
+    assert(/Ideal/.test($('reportBurndown').textContent), 'Ideallinie/Beschriftung fehlt');
+    const kRows = document.querySelectorAll('#reportKunden tbody tr').length;
+    assert(kRows >= 1, 'Aufwand-je-Kunde-Tabelle leer');
+    const aRows = document.querySelectorAll('#reportAuslastung .ausrow').length;
+    assert(aRows >= 1, 'Auslastungs-Zeilen fehlen');
+    note(`Burndown-SVG ✓ · Aufwand je Kunde: ${kRows} Zeilen · Auslastung: ${aRows} Personen`);
+  });
+
   await step('theme_switch', async () => {
     const dot = document.querySelector('.themes .dots button[data-theme="dunkel"]'); assert(dot, 'Theme-Punkt fehlt');
     dot.click(); await sleep(80); assert(document.documentElement.getAttribute('data-theme') === 'dunkel', 'Theme nicht gewechselt');

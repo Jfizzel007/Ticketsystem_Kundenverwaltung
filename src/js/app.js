@@ -6,7 +6,7 @@ import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
 import { STATUS as KUNDE_STATUS, AMPEL } from './kundeschema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
-import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
+import { computeReport, txOf, leadTimeMs, cycleTimeMs, computeKundenAufwand, computeAuslastung, computeBurndown } from './reports.js';
 import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, setUndoRunner, openKundeExtern, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
 import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getTicketLayout, setTicketLayout, getViews, setViews } from './session.js';
@@ -947,6 +947,88 @@ function statCard(label, value, sub) {
   </div>`;
 }
 
+// Burndown-Chart (Inline-SVG, themefähig über CSS-Variablen; Hover = Fadenkreuz + Tooltip).
+function renderBurndown() {
+  const host = $('reportBurndown');
+  if (!host) return;
+  const act = activeSprint();
+  const bd = act ? computeBurndown(act, alleTickets, transitions, todayStr()) : null;
+  if (!bd) {
+    host.innerHTML = '<div class="sub">Kein aktiver Sprint mit Start-Datum und Tickets — Burndown erscheint, sobald ein Sprint läuft.</div>';
+    return;
+  }
+  const W = 640, H = 190, L = 34, R = 78, T = 12, B = 26;
+  const iw = W - L - R, ih = H - T - B;
+  const n = bd.days.length;
+  const x = i => L + (n > 1 ? (i / (n - 1)) * iw : iw / 2);
+  const y = v => T + ih - (bd.total > 0 ? (v / bd.total) * ih : 0);
+  const idealPts = bd.days.map((d, i) => `${x(i).toFixed(1)},${y(d.ideal).toFixed(1)}`).join(' ');
+  const known = bd.days.filter(d => d.rest != null);
+  const istPts = bd.days.map((d, i) => d.rest == null ? null : `${x(i).toFixed(1)},${y(d.rest).toFixed(1)}`).filter(Boolean).join(' ');
+  const lastIdx = bd.days.findLastIndex(d => d.rest != null);
+  const mid = Math.round(bd.total / 2);
+  const gridY = [0, mid, bd.total].filter((v, i, a) => a.indexOf(v) === i);
+  const fmtTick = iso => `${+iso.slice(8, 10)}.${+iso.slice(5, 7)}.`;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Burndown ${esc(act.name || '')}: Start ${bd.total} Tickets, aktuell ${known.length ? known[known.length - 1].rest : '–'} offen" style="width:100%;max-width:760px;display:block">
+    ${gridY.map(v => `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="var(--line-soft)" stroke-width="1"/>
+      <text x="${L - 7}" y="${y(v) + 3.5}" text-anchor="end" font-size="10.5" fill="var(--ink-soft)">${v}</text>`).join('')}
+    <text x="${L}" y="${H - 8}" font-size="10.5" fill="var(--ink-soft)">${fmtTick(bd.days[0].tag)}</text>
+    <text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10.5" fill="var(--ink-soft)">${fmtTick(bd.days[n - 1].tag)}</text>
+    <polyline points="${idealPts}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="${W - R + 8}" y="${y(bd.days[n - 1].ideal) + 3.5}" font-size="11" fill="var(--ink-soft)">Ideal</text>
+    ${istPts ? `<polyline points="${istPts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+    ${lastIdx >= 0 ? `<circle cx="${x(lastIdx)}" cy="${y(bd.days[lastIdx].rest)}" r="4" fill="var(--accent)" stroke="var(--panel)" stroke-width="2"/>
+      <text x="${W - R + 8}" y="${y(bd.days[lastIdx].rest) + (Math.abs(y(bd.days[lastIdx].rest) - y(bd.days[n - 1].ideal)) < 12 ? 15 : 3.5)}" font-size="11" fill="var(--ink-soft)">Rest ${bd.days[lastIdx].rest}</text>` : ''}
+    <line id="bdCross" x1="0" y1="${T}" x2="0" y2="${T + ih}" stroke="var(--ink-soft)" stroke-width="1" opacity="0"/>
+    <rect id="bdHit" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/>
+  </svg>`;
+  host.innerHTML = `<div class="bdwrap">${svg}<div class="bd-tip" id="bdTip"></div></div>
+    <div class="sub" style="margin-top:4px">${esc(act.name || 'Sprint')} · Start: ${bd.total} Tickets · ${known.length ? `aktuell offen: ${known[known.length - 1].rest}` : 'noch keine Daten'} · Soll heute: ${lastIdx >= 0 ? Math.round(bd.days[lastIdx].ideal) : '–'}</div>`;
+  // Hover: nächster Tag → Fadenkreuz + Tooltip
+  const wrap = host.querySelector('.bdwrap'), hit = host.querySelector('#bdHit');
+  const cross = host.querySelector('#bdCross'), tip = host.querySelector('#bdTip');
+  hit.addEventListener('mousemove', e => {
+    const svgEl = wrap.querySelector('svg');
+    const r = svgEl.getBoundingClientRect();
+    const relX = (e.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round((relX - L) / (n > 1 ? iw / (n - 1) : 1))));
+    const d = bd.days[i];
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', '.45');
+    tip.style.display = 'block';
+    tip.style.left = Math.min(x(i) / W * r.width + 10, r.width - 150) + 'px';
+    tip.textContent = `${fmtD(d.tag)} · ${d.rest != null ? 'Rest ' + d.rest : 'zukünftig'} · Ideal ${Math.round(d.ideal)}`;
+  });
+  hit.addEventListener('mouseleave', () => { cross.setAttribute('opacity', '0'); tip.style.display = 'none'; });
+}
+
+function renderKundenAufwand() {
+  const host = $('reportKunden');
+  if (!host) return;
+  const rows = computeKundenAufwand(alleTickets, worklogs, kunden);
+  if (!rows.length) { host.innerHTML = '<div class="sub">Noch keine Tickets mit Kunden-Verknüpfung.</div>'; return; }
+  host.innerHTML = `<div class="tablewrap"><table class="ktable"><thead><tr>
+      <th>Kunde</th><th>Offen</th><th>Gesamt</th><th>Gebuchte Zeit</th>
+    </tr></thead><tbody>${rows.map(r => `<tr>
+      <td class="kl-name">${esc(r.kunde)}</td>
+      <td class="mono">${r.offen}</td>
+      <td class="mono">${r.gesamt}</td>
+      <td class="mono">${esc(fmtDur(r.sekunden) || '–')}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+function renderAuslastung() {
+  const host = $('reportAuslastung');
+  if (!host) return;
+  const rows = computeAuslastung(tickets);
+  if (!rows.length) { host.innerHTML = '<div class="sub">Keine offenen Tickets. 🎉</div>'; return; }
+  const max = rows[0].offen || 1;
+  host.innerHTML = rows.map(r => `<div class="ausrow">
+      <span class="aus-name">${r.name === '(niemand)' ? '<span style="color:var(--ink-soft)">(niemand)</span>' : avatar(r.name) + ' ' + esc(r.name)}</span>
+      <span class="aus-bar"><span class="aus-fill" style="width:${Math.max(6, Math.round(r.offen / max * 100))}%"></span></span>
+      <span class="aus-n mono">${r.offen}</span>
+    </div>`).join('');
+}
+
 function renderReports() {
   const rep = computeReport(alleTickets, transitions);   // inkl. Archiv → Historie bleibt in den Zahlen
   const wlSum = worklogs.reduce((s, w) => s + (w.sekunden || 0), 0);
@@ -981,6 +1063,10 @@ function renderReports() {
         </div>`;
       }).join('')
     : '<div class="sub">Noch keine erledigten Tickets.</div>';
+
+  renderBurndown();
+  renderKundenAufwand();
+  renderAuslastung();
 }
 
 // --- Kalender-Ansicht (G.3) --------------------------------------------------

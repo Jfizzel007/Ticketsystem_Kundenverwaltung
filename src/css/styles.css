@@ -357,6 +357,18 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 
 .pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 
+/* Reports: Burndown + Auslastung + 2-Spalten */
+.rep2col{display:grid;grid-template-columns:1.2fr 1fr;gap:26px;align-items:start}
+@media(max-width:980px){.rep2col{grid-template-columns:1fr}}
+.bdwrap{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 12px 6px;max-width:790px}
+.bd-tip{display:none;position:absolute;top:10px;pointer-events:none;background:var(--ink);color:var(--panel);font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:7px;white-space:nowrap}
+.ausrow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line-soft)}
+.ausrow:last-child{border-bottom:none}
+.ausrow .aus-name{width:150px;flex:none;display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ausrow .aus-bar{flex:1;height:10px;border-radius:5px;background:var(--line-soft);overflow:hidden}
+.ausrow .aus-fill{display:block;height:100%;border-radius:5px;background:var(--accent)}
+.ausrow .aus-n{flex:none;width:26px;text-align:right;font-size:12.5px;color:var(--ink-soft)}
+
 /* Toast mit Aktions-Button (Rückgängig) */
 .toast .toast-btn{all:unset;cursor:pointer;margin-left:10px;padding:4px 12px;border-radius:7px;background:var(--accent);color:#fff;font-weight:700;font-size:12.5px}
 .toast .toast-btn:hover{filter:brightness(1.1)}
