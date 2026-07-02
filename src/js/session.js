@@ -37,6 +37,14 @@ export function setTicketLayout(v) {
   try { localStorage.setItem(TICKET_LAYOUT_KEY, v === 'list' ? 'list' : 'cards'); } catch { /* ohne Persistenz */ }
 }
 
+// Backup-Erinnerung: wann wurde zuletzt gesichert / heute schon erinnert?
+const LAST_BACKUP_KEY = 'werkbank_last_backup';
+export function getLastBackup() { try { return localStorage.getItem(LAST_BACKUP_KEY) || ''; } catch { return ''; } }
+export function setLastBackup(iso) { try { localStorage.setItem(LAST_BACKUP_KEY, iso); } catch { /* ohne Persistenz */ } }
+const BACKUP_HINT_KEY = 'werkbank_backup_hint_day';
+export function getBackupHintDay() { try { return localStorage.getItem(BACKUP_HINT_KEY) || ''; } catch { return ''; } }
+export function setBackupHintDay(d) { try { localStorage.setItem(BACKUP_HINT_KEY, d); } catch { /* ohne Persistenz */ } }
+
 // Gespeicherte Filter-/Such-Ansichten (Liste [{name, filter}]). UI-Präferenz, eigener Key.
 const VIEWS_KEY = 'werkbank_views';
 export function getViews() {

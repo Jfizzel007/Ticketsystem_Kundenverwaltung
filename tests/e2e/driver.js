@@ -231,6 +231,11 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     const act = $('activityListe').textContent;
     assert(/Kommentar:/.test(act) && /erstellt/.test(act), 'Aktivitäts-Verlauf zeigt Kommentar/Erstellung nicht');
     note('Aktivitäts-Verlauf: Erstellung + Kommentar gebündelt');
+    // Markdown-Vorschau der Beschreibung
+    $('f_beschreibung').value = 'Eine **wichtige** Notiz'; fire($('f_beschreibung'), 'input'); await sleep(80);
+    assert($('descPreview').innerHTML.includes('<strong>wichtige</strong>'), 'Beschreibungs-Vorschau rendert kein Markdown');
+    note('Beschreibungs-Vorschau rendert Markdown live');
+    $('f_beschreibung').value = ''; fire($('f_beschreibung'), 'input');
     $('mClose').click(); await sleep(60);
     // Re-Open: Verlauf muss den Kommentar SOFORT beim Öffnen zeigen (kein Überschreiben durch leeren Aufruf).
     await openTicket(TICKET);
@@ -428,6 +433,32 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
   });
 
   // ───────── Themes / CSV / Wiederkehr ─────────
+  await step('filter_chips', async () => {
+    nav('tickets'); await sleep(100);
+    setSel($('fPrio'), o => o.value === 'hoch'); await sleep(150);
+    const chip = document.querySelector('#filterChips .fchip[data-k="prio"]');
+    assert(chip, 'Prio-Filter-Chip fehlt');
+    note('Chip sichtbar: ' + chip.textContent.trim());
+    chip.click(); await sleep(120);
+    assert(!document.querySelector('#filterChips .fchip[data-k="prio"]'), 'Chip nicht entfernt');
+    assert($('fPrio').value === '', 'Filter-Select nicht zurückgesetzt');
+    note('Chip-Klick entfernt Filter + setzt Select zurück');
+  });
+
+  await step('stale_badge', async () => {
+    nav('tickets'); await sleep(100);
+    const b = document.querySelector('#cards .ckbadge.stale');
+    assert(b, 'Kein Stale-Badge (Demo enthält alte, unbewegte Tickets)');
+    note('Stale-Badge sichtbar: ' + b.textContent.trim());
+  });
+
+  await step('a11y_labels', async () => {
+    assert($('fStatus').getAttribute('aria-label'), 'Select fStatus ohne aria-label');
+    assert($('ksortDir').getAttribute('aria-label'), 'Icon-Knopf ksortDir ohne aria-label');
+    assert($('archivToggle').getAttribute('aria-label'), 'archivToggle ohne aria-label');
+    note('aria-labels automatisch gesetzt (Selects + Icon-Knöpfe)');
+  });
+
   await step('reports_erweitert', async () => {
     nav('reports'); await waitFor(() => $('view-reports').style.display !== 'none' && $('reportBurndown').innerHTML.length > 0);
     assert($('reportBurndown').querySelector('svg'), 'Burndown-SVG fehlt (aktiver Sprint vorhanden?)');

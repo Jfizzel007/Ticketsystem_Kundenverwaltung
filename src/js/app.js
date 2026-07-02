@@ -9,7 +9,7 @@ import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter
 import { computeReport, txOf, leadTimeMs, cycleTimeMs, computeKundenAufwand, computeAuslastung, computeBurndown } from './reports.js';
 import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, setUndoRunner, openKundeExtern, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
-import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getTicketLayout, setTicketLayout, getViews, setViews } from './session.js';
+import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getTicketLayout, setTicketLayout, getViews, setViews, getLastBackup, setLastBackup, getBackupHintDay, setBackupHintDay } from './session.js';
 
 const $ = id => document.getElementById(id);
 
@@ -162,6 +162,25 @@ function dueBadge(t) {
   return `<span class="due${isOverdue(t) ? ' over' : ''}">📅 ${esc(fmtD(t.faellig))}</span>`;
 }
 
+// Live-Vorschau der Beschreibung (gleiches sicheres Markdown wie Kommentare).
+function updateDescPreview() {
+  const p = $('descPreview');
+  if (!p) return;
+  const v = ($('f_beschreibung').value || '').trim();
+  if (!v || !/[*_`#\-]/.test(v)) { p.style.display = 'none'; p.innerHTML = ''; return; }
+  p.style.display = '';
+  p.innerHTML = `<div class="mdprev-l">Vorschau</div><div class="md">${mdToHtml(v)}</div>`;
+}
+
+// Wie lange unangetastet? Ab 14 Tagen dezenter Hinweis (Trello „Card Aging").
+const STALE_DAYS = 14;
+function staleBadge(t) {
+  if (!t || t.status === 'erledigt' || t.archiviert || !t.updated_at) return '';
+  const d = Math.floor((Date.now() - Date.parse(t.updated_at)) / 864e5);
+  if (!Number.isFinite(d) || d < STALE_DAYS) return '';
+  return `<span class="ckbadge stale" title="Seit ${d} Tagen unverändert">💤 ${d} T.</span>`;
+}
+
 // Stabile ID für UI-erzeugte Listen-Einträge (Checkliste).
 const uiId = () => (typeof crypto !== 'undefined' && crypto.randomUUID)
   ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -224,6 +243,7 @@ function cardHtml(t) {
     <div class="crow1">
       <span class="pill" style="background:${ty.soft};color:${ty.color}">${esc(ty.icon)} ${esc(ty.label)}</span>
       <span class="cv mono">${esc(ticketKey(t, projMap))}</span>
+      ${staleBadge(t)}
       <span class="pill" style="background:${st.soft};color:${st.color}">${esc(st.label)}</span>
     </div>
     <div class="cname">${t.titel ? esc(t.titel) : '<span style="color:var(--ink-soft)">(ohne Titel)</span>'}</div>
@@ -257,6 +277,7 @@ function ticketRowHtml(t) {
     <span class="ltitle">${t.titel ? esc(t.titel) : '<span style="color:var(--ink-soft)">(ohne Titel)</span>'}</span>
     <span class="lkunde">${kunde ? esc(kunde) : '—'}</span>
     <span class="lzu">${t.zustaendig ? avatar(t.zustaendig) : ''}</span>
+    ${staleBadge(t)}
     <span class="pill lprio" style="background:${pr.soft};color:${pr.color}">${esc(pr.label)}</span>
     <span class="pill lstatus" style="background:${st.soft};color:${st.color}">${esc(st.label)}</span>
   </div>`;
@@ -277,6 +298,34 @@ function ticketListHtml(list) {
   }).join('');
 }
 
+// Aktive Filter als Chips (sichtbar + einzeln abwählbar) — moderner als versteckte Dropdowns.
+const CHIP_DEFS = {
+  q:       { el: 'search',   label: v => `Suche: „${v}"` },
+  status:  { el: 'fStatus',  label: v => 'Status: ' + find(STATUS, v).label },
+  typ:     { el: 'fTyp',     label: v => 'Typ: ' + find(TYP, v).label },
+  prio:    { el: 'fPrio',    label: v => 'Priorität: ' + ((PRIO[v] || {}).label || v) },
+  zust:    { el: 'fZust',    label: v => 'Zuständig: ' + v },
+  label:   { el: 'fLabel',   label: v => 'Label: ' + v },
+  kunde:   { el: 'fKunde',   label: v => 'Kunde: ' + ((kundeMap[v] || {}).kunde || v) },
+  sprint:  { el: 'fSprint',  label: v => 'Sprint: ' + (v === '__none__' ? 'ohne Sprint' : ((sprints.find(s => s.id === v) || {}).name || v)) },
+  faellig: { el: 'fFaellig', label: v => 'Fälligkeit: ' + ({ overdue: 'überfällig', has: 'mit Termin', none: 'ohne Termin' }[v] || v) },
+};
+function renderFilterChips() {
+  const host = $('filterChips');
+  if (!host) return;
+  const active = FILTER_KEYS.filter(k => filter[k]);
+  if (!active.length) { host.innerHTML = ''; host.style.display = 'none'; return; }
+  host.style.display = '';
+  host.innerHTML = active.map(k =>
+    `<button type="button" class="fchip" data-k="${k}" title="Filter entfernen">${esc(CHIP_DEFS[k].label(filter[k]))}<span class="fchip-x">✕</span></button>`).join('')
+    + (active.length > 1 ? '<button type="button" class="fchip fchip-clear" data-k="__all__">Alle Filter löschen</button>' : '');
+  host.querySelectorAll('.fchip').forEach(b => b.onclick = () => {
+    const clear = key => { filter[key] = ''; const el = $(CHIP_DEFS[key].el); if (el) el.value = ''; };
+    if (b.dataset.k === '__all__') FILTER_KEYS.forEach(clear); else clear(b.dataset.k);
+    render();
+  });
+}
+
 function applyTicketLayoutBtns() {
   const host = $('ticketLayoutToggle');
   if (!host) return;
@@ -284,6 +333,7 @@ function applyTicketLayoutBtns() {
 }
 
 function render() {
+  renderFilterChips();
   const pool = archivMode ? archivTickets : tickets;
   const shown = sortByKey(filterTickets(pool, projMap, { ...filter, today: todayStr() }), projMap);
   const host = $('cards');
@@ -627,7 +677,7 @@ function boardCardHtml(t) {
     <div class="bcard-title">${t.titel ? esc(t.titel) : '(ohne Titel)'}</div>
     ${labels ? `<div class="bcard-labels">${labels}</div>` : ''}
     <div class="bcard-foot">
-      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${anhangBadge(t)}${recurBadge(t)}${blockBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
+      <span class="bcard-meta">${dueBadge(t)}${checklistBadge(t)}${fotoBadge(t)}${anhangBadge(t)}${recurBadge(t)}${blockBadge(t)}${staleBadge(t)}${t.betrag != null ? `<span class="bcard-betrag">${esc(fmtEuro(t.betrag))}</span>` : ''}</span>
       ${t.zustaendig ? avatar(t.zustaendig) : ''}
     </div>
   </div>`;
@@ -1541,6 +1591,7 @@ async function openDetail(id) {
     $('f_titel').value = t.titel || '';
     $('f_titel').classList.remove('invalid');
     $('f_beschreibung').value = t.beschreibung || '';
+    updateDescPreview();
     $('f_zustaendig').value = t.zustaendig || '';
     $('f_labels').value = (t.labels || []).join(', ');
     $('f_faellig').value = t.faellig || '';
@@ -1601,6 +1652,7 @@ function openNew(preset = {}) {
   $('f_titel').value = c.titel || '';        // aus Vorlage/Preset vorbelegt (sonst leer)
   $('f_titel').classList.remove('invalid');
   $('f_beschreibung').value = c.beschreibung || '';
+  updateDescPreview();
   $('f_zustaendig').value = c.zustaendig || '';
   $('f_labels').value = (c.labels || []).join(', ');
   $('f_faellig').value = c.faellig || '';
@@ -2131,8 +2183,40 @@ async function backupJson() {
     const data = await store.exportAll();
     download(`ticketsystem-backup-${todayStr()}.json`,
       new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    setLastBackup(new Date().toISOString());
     toast('Backup heruntergeladen.');
   } catch (e) { toast('Backup fehlgeschlagen.'); console.error(e); }
+}
+
+// A11y: Selects/Inputs/Icon-Knöpfe ohne sichtbaren Namen bekommen ein aria-label
+// (aus Feld-Label, title, Placeholder oder erster Option). Einmalig nach dem Füllen.
+function applyA11yLabels() {
+  document.querySelectorAll('select, input, button').forEach(el => {
+    if (el.getAttribute('aria-label')) return;
+    if (el.id && document.querySelector(`label[for="${el.id}"]`)) return;
+    if (el.tagName === 'BUTTON' && /[a-zäöü]/i.test(el.textContent)) return;   // hat lesbaren Text
+    const fieldLbl = el.closest('.field') && el.closest('.field').querySelector('label');
+    const lbl = (fieldLbl && fieldLbl.textContent) || el.title || el.placeholder
+      || (el.tagName === 'SELECT' && el.options.length ? el.options[0].text : '');
+    if (lbl) el.setAttribute('aria-label', String(lbl).trim());
+  });
+}
+
+// Backup-Erinnerung: localStorage ist flüchtig — nach 14 Tagen ohne Backup dezent erinnern
+// (max. 1× pro Tag). „Jetzt sichern" löst direkt den JSON-Export aus.
+function maybeBackupHint() {
+  try {
+    const today = todayStr();
+    if (getBackupHintDay() === today) return;
+    if ((alleTickets.length + kunden.length) === 0) return;
+    const last = getLastBackup();
+    const days = last ? Math.floor((Date.now() - Date.parse(last)) / 864e5) : null;
+    if (days != null && days < 14) return;
+    setBackupHintDay(today);
+    setTimeout(() => toastAction(
+      days == null ? 'Tipp: Noch kein Backup erstellt — Datenbestand sichern?' : `Letztes Backup vor ${days} Tagen.`,
+      'Jetzt sichern', backupJson), 1500);
+  } catch { /* Hinweis ist optional */ }
 }
 
 function restoreJson(file) {
@@ -2146,6 +2230,7 @@ function restoreJson(file) {
       if (!confirm('Backup einlesen? Der AKTUELLE Datenbestand (Tickets, Kunden, Sprints, Worklogs …) wird überschrieben.')) return;
       await store.importAll(imp);
       await refresh();
+      setLastBackup(new Date().toISOString());   // frisch eingelesen = Stand liegt als Datei vor
       toast('Backup eingelesen.');
     } catch (e) { toast('Datei konnte nicht gelesen werden.'); console.error(e); }
   };
@@ -2449,6 +2534,7 @@ function wire() {
   $('addAnhBtn').addEventListener('click', () => $('f_anh').click());
   $('f_anh').addEventListener('change', e => { addAnhaenge([...e.target.files]); e.target.value = ''; });
   $('anhList').addEventListener('click', e => { const del = e.target.closest('.anh-del'); if (del) deleteAnhang(del.dataset.id); });
+  $('f_beschreibung').addEventListener('input', updateDescPreview);
   $('addCheckBtn').addEventListener('click', addCheckItem);
   $('f_checkitem').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCheckItem(); } });
   $('checklisteListe').addEventListener('change', e => { const c = e.target.closest('.ck-toggle'); if (c) toggleCheckItem(c.dataset.id); });
@@ -2483,6 +2569,8 @@ async function init() {
     fillZustaendigList();   // Zuständig-Vorschläge auch für Bulk-Feld ab Start verfügbar
     fillCurrentUserSelect();
     fillViewSelect('');
+    applyA11yLabels();
+    maybeBackupHint();
   } catch (e) {
     console.error('Init teilweise fehlgeschlagen — App bleibt bedienbar:', e);
     try { toast('Initialisierung unvollständig — bitte Seite neu laden (Strg+F5).'); } catch {}

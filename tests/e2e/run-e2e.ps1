@@ -2,7 +2,7 @@
 # (with timeout + clean shutdown), parses the result and cleans up.
 # Usage:  powershell -ExecutionPolicy Bypass -File tests\e2e\run-e2e.ps1
 # (ASCII-only on purpose: Windows PowerShell 5.1 reads .ps1 as ANSI.)
-param([int]$Port = 8771, [int]$Budget = 70000, [int]$TimeoutSec = 240)
+param([int]$Port = 8771, [int]$Budget = 90000, [int]$TimeoutSec = 240)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # tests/e2e -> repo root

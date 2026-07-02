@@ -357,6 +357,21 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 
 .pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 
+/* Filter-Chips (aktive Filter sichtbar + abwählbar) */
+.fchips{display:flex;gap:8px;flex-wrap:wrap;margin:-8px 0 14px}
+.fchip{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:600;transition:.12s}
+.fchip:hover{filter:brightness(.96)}
+.fchip .fchip-x{font-size:10.5px;opacity:.75}
+.fchip.fchip-clear{background:transparent;border:1px dashed var(--line);color:var(--ink-soft)}
+.fchip.fchip-clear:hover{color:var(--ink);border-color:var(--ink-soft)}
+
+/* Markdown-Vorschau unter der Beschreibung */
+.mdprev{margin-top:7px;border:1px dashed var(--line);border-radius:9px;padding:9px 12px;background:var(--bg)}
+.mdprev .mdprev-l{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);font-weight:700;margin-bottom:4px}
+
+/* Stale-Badge (lange unbewegt) */
+.ckbadge.stale{color:var(--amber);background:var(--amber-soft);border-radius:6px;padding:1px 6px}
+
 /* Reports: Burndown + Auslastung + 2-Spalten */
 .rep2col{display:grid;grid-template-columns:1.2fr 1fr;gap:26px;align-items:start}
 @media(max-width:980px){.rep2col{grid-template-columns:1fr}}
@@ -619,7 +634,8 @@ textarea.kfin{resize:vertical;min-height:54px;line-height:1.45}
 .iconbtn{all:unset;cursor:pointer;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--ink-soft);transition:.12s}
 .iconbtn svg{width:17px;height:17px;stroke-width:2}.iconbtn:hover{background:var(--bg);color:var(--ink)}
 
-.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:11px;font-size:13.5px;font-weight:500;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:transform .3s cubic-bezier(.2,.9,.3,1)}
+.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:11px;font-size:13.5px;font-weight:500;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:transform .3s cubic-bezier(.2,.9,.3,1);pointer-events:none}
+.toast .toast-btn{pointer-events:auto}
 .toast.show{transform:translateX(-50%) translateY(0)}
 
 /* To-dos */

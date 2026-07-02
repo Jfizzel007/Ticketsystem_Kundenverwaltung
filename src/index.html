@@ -131,6 +131,8 @@
         </div>
       </div>
 
+      <div class="fchips" id="filterChips" style="display:none"></div>
+
       <!-- Bulk-Edit-Leiste (E.3): erscheint im Auswahl-Modus -->
       <div class="bulkbar" id="bulkBar" style="display:none">
         <span id="bulkCount">0 ausgewählt</span>
@@ -359,7 +361,8 @@
         <div class="field"><label>Kunde</label><select id="f_kunde"></select></div>
       </div>
       <div class="sub" id="kundeMini" style="margin:-4px 0 4px;display:none"></div>
-      <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es? (Markdown: **fett**, *kursiv*, `code`, - Liste)"></textarea></div>
+      <div class="field full"><label>Beschreibung</label><textarea id="f_beschreibung" placeholder="Worum geht es? (Markdown: **fett**, *kursiv*, `code`, - Liste)"></textarea>
+        <div class="mdprev" id="descPreview" style="display:none"></div></div>
 
       <div class="sect">Abhängigkeiten</div>
       <div class="sub" style="margin-bottom:6px">Blockiert von:</div>
