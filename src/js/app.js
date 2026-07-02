@@ -7,7 +7,7 @@ import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
 import { STATUS as KUNDE_STATUS, AMPEL } from './kundeschema.js';
 import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter.js';
 import { computeReport, txOf, leadTimeMs, cycleTimeMs } from './reports.js';
-import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, rerenderDetailIfOpen } from './kunden.js';
+import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, setUndoRunner, openKundeExtern, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
 import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getTicketLayout, setTicketLayout, getViews, setViews } from './session.js';
 
@@ -79,6 +79,9 @@ let views = getViews();           // gespeicherte Filter-Ansichten (session.js)
 let bulkMode = false;             // Mehrfachauswahl-Modus (E.3)
 const bulkSel = new Set();        // ausgewählte Ticket-ids im Bulk-Modus
 let ticketLayout = getTicketLayout();   // 'cards' | 'list' (Kompakt-Liste, Konzept 1)
+let archivMode = false;                 // Tickets-Ansicht zeigt Archiv statt aktiver Tickets
+let alleTickets = [];                   // inkl. archivierte (Reports/Deep-Links)
+let archivTickets = [];                 // nur archivierte
 const backlogSort = { key: 'prio', dir: 'asc' };
 let projektFilter = '';           // Board/Backlog auf ein Projekt eingrenzen ('' = alle)
 let boardTeamFilter = '';         // Board zusätzlich auf eine Gruppe eingrenzen ('' = alle)
@@ -180,6 +183,33 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
+// Toast mit Aktions-Button (z. B. „Rückgängig") — bleibt länger stehen.
+function toastAction(msg, label, fn) {
+  const el = $('toast');
+  el.textContent = '';
+  el.append(document.createTextNode(msg + ' '));
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'toast-btn'; btn.textContent = label;
+  btn.onclick = () => { clearTimeout(toastTimer); el.classList.remove('show'); fn(); };
+  el.append(btn);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 6000);
+}
+
+// Destruktive Aktion mit Rückgängig: vorher kompletten Bestand sichern (exportAll),
+// bei „Rückgängig" 1:1 zurückspielen (importAll). Fenster = solange der Toast steht.
+async function withUndo(msg, fn) {
+  let dump = null;
+  try { dump = await store.exportAll(); } catch (e) { console.error(e); }
+  await fn();
+  if (!dump) { toast(msg); return; }
+  toastAction(msg, 'Rückgängig', async () => {
+    try { await store.importAll(dump); await refresh(); toast('Wiederhergestellt.'); }
+    catch (e) { toast('Wiederherstellen fehlgeschlagen.'); console.error(e); }
+  });
+}
+
 // --- Liste -------------------------------------------------------------------
 
 function cardHtml(t) {
@@ -254,11 +284,14 @@ function applyTicketLayoutBtns() {
 }
 
 function render() {
-  const shown = sortByKey(filterTickets(tickets, projMap, { ...filter, today: todayStr() }), projMap);
+  const pool = archivMode ? archivTickets : tickets;
+  const shown = sortByKey(filterTickets(pool, projMap, { ...filter, today: todayStr() }), projMap);
   const host = $('cards');
 
-  if (!tickets.length) {
-    host.innerHTML = '<div class="empty"><div class="big">Noch keine Tickets</div>Lege ein Ticket an, um zu starten.</div>';
+  if (!pool.length) {
+    host.innerHTML = archivMode
+      ? '<div class="empty"><div class="big">Archiv ist leer</div>Erledigte Tickets lassen sich im Detail archivieren.</div>'
+      : '<div class="empty"><div class="big">Noch keine Tickets</div>Lege ein Ticket an, um zu starten.</div>';
   } else if (!shown.length) {
     host.innerHTML = '<div class="empty"><div class="big">Keine Treffer</div>Kein Ticket passt zu Suche &amp; Filter.</div>';
   } else {
@@ -268,9 +301,17 @@ function render() {
   host.classList.toggle('bulk', bulkMode);
   if (bulkMode) host.querySelectorAll('.card, .lrow').forEach(c => c.classList.toggle('selected', bulkSel.has(c.dataset.id)));
 
-  $('ticketSub').textContent = shown.length === tickets.length
-    ? `${tickets.length} ${tickets.length === 1 ? 'Ticket' : 'Tickets'}`
-    : `${shown.length} von ${tickets.length} Tickets`;
+  const at = $('archivToggle');
+  if (at) {
+    at.classList.toggle('active', archivMode);
+    at.textContent = archivMode ? `🗄 ${archivTickets.length}` : '🗄';
+    at.title = archivMode ? 'Zurück zu den aktiven Tickets' : `Archiv anzeigen (${archivTickets.length})`;
+  }
+  $('ticketSub').textContent = archivMode
+    ? `Archiv: ${shown.length === pool.length ? pool.length : shown.length + ' von ' + pool.length} Tickets`
+    : (shown.length === pool.length
+      ? `${pool.length} ${pool.length === 1 ? 'Ticket' : 'Tickets'}`
+      : `${shown.length} von ${pool.length} Tickets`);
 }
 
 // --- Bento-Dashboard (Konzept 2): Kachel-Startseite, buendelt mehrere Module ----
@@ -435,7 +476,11 @@ function fillBulkSelects() {
   $('bulkSprint').innerHTML = '<option value="">Sprint …</option><option value="__none__">(kein Sprint)</option>' +
     sprints.map(sp => `<option value="${esc(sp.id)}">${esc(sp.name) || '(ohne Name)'}</option>`).join('');
 }
-function updateBulkBar() { $('bulkCount').textContent = `${bulkSel.size} ausgewählt`; }
+function updateBulkBar() {
+  $('bulkCount').textContent = `${bulkSel.size} ausgewählt`;
+  const ba = $('bulkArchive');
+  if (ba) ba.textContent = archivMode ? 'Wiederherstellen' : 'Archivieren';
+}
 function setBulkMode(on) {
   bulkMode = on;
   bulkSel.clear();
@@ -478,14 +523,33 @@ async function bulkApply() {
 async function bulkDelete() {
   const ids = [...bulkSel];
   if (!ids.length) { toast('Nichts ausgewählt.'); return; }
-  if (!confirm(`${ids.length} Ticket(s) wirklich löschen? Kommentare, Worklogs und Verlauf werden mitgelöscht. Das kann nicht rückgängig gemacht werden.`)) return;
+  if (!confirm(`${ids.length} Ticket(s) wirklich löschen? Kommentare, Worklogs und Verlauf werden mitgelöscht.`)) return;
   try {
-    for (const id of ids) await store.deleteTicket(id);
+    await withUndo(`${ids.length} Ticket(s) gelöscht.`, async () => {
+      for (const id of ids) await store.deleteTicket(id);
+    });
     bulkSel.clear();
     await refresh();
     updateBulkBar();
-    toast(`${ids.length} Ticket(s) gelöscht.`);
   } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
+}
+
+// Bulk: Auswahl archivieren (bzw. im Archiv: wiederherstellen).
+async function bulkArchive() {
+  const ids = [...bulkSel];
+  if (!ids.length) { toast('Nichts ausgewählt.'); return; }
+  const toArch = !archivMode;
+  try {
+    await withUndo(`${ids.length} Ticket(s) ${toArch ? 'archiviert' : 'wiederhergestellt'}.`, async () => {
+      for (const id of ids) {
+        const t = await store.getTicket(id);
+        if (t) await store.saveTicket({ ...t, archiviert: toArch });
+      }
+    });
+    bulkSel.clear();
+    await refresh();
+    updateBulkBar();
+  } catch (e) { toast('Archivieren fehlgeschlagen.'); console.error(e); }
 }
 
 // --- Aktivitätsverlauf am Ticket (E.4) ---------------------------------------
@@ -632,9 +696,45 @@ function renderBoard() {
         <span class="bcol-count${over ? ' over' : ''}"${countTitle}>${countText}</span>
       </div>
       <div class="bcol-body" data-status="${esc(s.id)}">${cards}</div>
+      <button class="bcol-add" type="button" data-status="${esc(s.id)}">+ Karte</button>
     </div>`;
   }).join('');
   bindBoardSortable(onDrop, true);
+}
+
+// Quick-Add (Trello-Stil): unten in der Spalte Titel tippen → Ticket direkt im
+// richtigen Status/Sprint/Projekt anlegen. Enter = anlegen, Esc = abbrechen.
+function openQuickAdd(btn) {
+  const status = btn.dataset.status;
+  const wrap = document.createElement('div');
+  wrap.className = 'bcol-addform';
+  wrap.innerHTML = '<input class="bcol-addinput" placeholder="Titel … (Enter)" maxlength="200">';
+  btn.replaceWith(wrap);
+  const inp = wrap.querySelector('input');
+  inp.focus();
+  inp.addEventListener('keydown', async e => {
+    if (e.key === 'Escape') { renderBoard(); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const titel = inp.value.trim();
+    if (!titel) return;
+    inp.disabled = true;
+    try { await quickAddTicket(titel, status); await refresh(); }
+    catch (err) { toast('Anlegen fehlgeschlagen.'); console.error(err); renderBoard(); }
+  });
+  inp.addEventListener('blur', () => { if (!inp.disabled && !inp.value.trim()) renderBoard(); });
+}
+async function quickAddTicket(titel, status) {
+  // Kontext wie das Board: gewähltes Projekt bzw. aktiver Sprint bestimmen Ziel.
+  let act = projektFilter
+    ? (sprints.find(s => s.projekt_id === projektFilter && s.status === 'aktiv') || null)
+    : activeSprint();
+  let projekt_id = projektFilter || (act ? act.projekt_id : null) || (Object.values(projMap)[0] || {}).id || null;
+  if (!projekt_id) { toast('Bitte zuerst ein Projekt anlegen.'); return; }
+  const sprint_id = (act && act.projekt_id === projekt_id && !boardTeamFilter) ? act.id : null;
+  const t = await store.saveTicket({ projekt_id, titel, sprint_id, team_id: boardTeamFilter || null });
+  if (status && status !== 'backlog') await store.moveTicket(t.id, { status });   // Transition schreiben
+  toast(`Ticket angelegt: ${titel}`);
 }
 
 // Swimlanes: Tickets in Zeilen nach Zuständig/Kunde/Projekt gruppieren, je Zeile die
@@ -848,7 +948,7 @@ function statCard(label, value, sub) {
 }
 
 function renderReports() {
-  const rep = computeReport(tickets, transitions);
+  const rep = computeReport(alleTickets, transitions);   // inkl. Archiv → Historie bleibt in den Zahlen
   const wlSum = worklogs.reduce((s, w) => s + (w.sekunden || 0), 0);
 
   $('reportStats').innerHTML = [
@@ -856,7 +956,7 @@ function renderReports() {
     statCard('Ø Cycle Time', fmtDurMs(rep.cycleAvgMs), `${rep.cycleN} erledigt`),
     statCard('Ø Lead Time', fmtDurMs(rep.leadAvgMs), `${rep.leadN} erledigt`),
     statCard('Erledigt', rep.doneN),
-    statCard('Tickets gesamt', tickets.length),
+    statCard('Tickets gesamt', alleTickets.length),
     statCard('Gebuchte Zeit', fmtDur(wlSum)),
   ].join('');
 
@@ -869,7 +969,7 @@ function renderReports() {
     </div>`;
   }).join('');
 
-  const done = tickets.filter(t => t.status === 'erledigt');
+  const done = alleTickets.filter(t => t.status === 'erledigt');
   $('reportDone').innerHTML = done.length
     ? done.map(t => {
         const trs = txOf(transitions, t.id);
@@ -944,9 +1044,14 @@ function cmdkActions() {
 function buildCmdk(q) {
   const s = q.trim().toLowerCase();
   const acts = cmdkActions().filter(a => !s || a.label.toLowerCase().includes(s));
+  // Kunden mitsuchen (nur für Customer Success) — Treffer öffnet direkt die Kundenseite.
+  const kds = (s && currentUserCanSeeKunden())
+    ? kunden.filter(k => (k.kunde || '').toLowerCase().includes(s)).slice(0, 5)
+        .map(k => ({ label: k.kunde || '(ohne Name)', sub: 'Kunde', run: () => { showView('kunden'); openKundeExtern(k.id); } }))
+    : [];
   const tks = (s ? tickets.filter(t => `${ticketKey(t, projMap)} ${t.titel || ''}`.toLowerCase().includes(s)) : tickets.slice(0, 5))
     .slice(0, 8).map(t => ({ label: `${ticketKey(t, projMap)} · ${t.titel || '—'}`, sub: 'Ticket', run: () => openDetail(t.id) }));
-  return [...acts, ...tks];
+  return [...acts, ...kds, ...tks];
 }
 function renderCmdk() {
   $('cmdkList').innerHTML = cmdkItems.length
@@ -976,6 +1081,32 @@ function renderActive() {
   else render();
 }
 
+// --- Hash-Routing: Browser-Zurück/Vor, Lesezeichen & teilbare Links -----------
+// #<ansicht> für Views, #ticket/WEB-12 und #kunde/<nr> als Deep-Links.
+const HASH_VIEWS = ['dashboard', 'tickets', 'board', 'backlog', 'reports', 'kalender', 'kunden', 'kundenliste', 'heute', 'termine'];
+function setHash(h) {
+  if (location.hash === '#' + h) return;
+  try { history.pushState(null, '', '#' + h); } catch { location.hash = h; }
+}
+async function applyHash(h) {
+  if (!h) return;
+  if ($('ov').classList.contains('show')) closeDetail();   // Navigation schließt offenes Detail
+  if (h.startsWith('ticket/')) {
+    const key = decodeURIComponent(h.slice(7)).toUpperCase();
+    const t = Object.values(ticketMap).find(x => ticketKey(x, projMap).toUpperCase() === key);
+    if (t) { if (view !== 'tickets') showView('tickets'); openDetail(t.id); }
+    return;
+  }
+  if (h.startsWith('kunde/')) {
+    const nr = decodeURIComponent(h.slice(6));
+    if (!currentUserCanSeeKunden()) { showView('kundenliste'); return; }
+    showView('kunden');
+    await openKundeExtern(nr);
+    return;
+  }
+  if (HASH_VIEWS.includes(h) && h !== view) showView(h);
+}
+
 function showView(v) {
   if (v === 'kunden' && !currentUserCanSeeKunden()) v = 'kundenliste';   // CS-Schutz
   view = v;
@@ -992,6 +1123,7 @@ function showView(v) {
   $('view-kunde').style.display = 'none';   // Kunden-Detailseite: nur via Karten-Klick (kunden.js)
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.classList.toggle('active', b.dataset.view === v));
+  setHash(v);
   renderActive();
 }
 
@@ -1332,6 +1464,9 @@ async function openDetail(id) {
     $('f_status').disabled = false;           // Bearbeiten: Statuswechsel erlaubt (→ moveTicket)
     $('mDelete').style.visibility = 'visible'; // Löschen nur für bestehende Tickets
     $('mTemplate').style.visibility = 'visible';
+    { const ab = $('mArchive'); ab.style.visibility = 'visible'; ab.textContent = t.archiviert ? 'Wiederherstellen' : 'Archivieren'; }
+    // Teilbarer Deep-Link (ersetzt still, erzeugt keinen History-Eintrag)
+    try { history.replaceState(null, '', '#ticket/' + encodeURIComponent(ticketKey(t, projMap))); } catch { /* egal */ }
     $('detailExtras').style.display = '';      // Zeiterfassung/Kommentare anzeigen
 
     const key = ticketKey(t, projMap);
@@ -1391,6 +1526,7 @@ function openNew(preset = {}) {
   $('f_status').disabled = true;             // neue Tickets starten im Backlog
   $('mDelete').style.visibility = 'hidden';
   $('mTemplate').style.visibility = 'hidden';
+  $('mArchive').style.visibility = 'hidden';
   $('detailExtras').style.display = 'none';
   $('mTitle').textContent = 'Neues Ticket';
   $('mKey').textContent = '';
@@ -1401,14 +1537,14 @@ function openNew(preset = {}) {
 async function deleteCurrentTicket() {
   if (!currentTicket || !currentTicket.id) return;
   const key = ticketKey(currentTicket, projMap);
-  if (!confirm(`Ticket ${key} wirklich löschen? Kommentare, Worklogs und der Status-Verlauf werden mitgelöscht. Das kann nicht rückgängig gemacht werden.`)) return;
+  if (!confirm(`Ticket ${key} wirklich löschen? Kommentare, Worklogs und der Status-Verlauf werden mitgelöscht.`)) return;
   const btn = $('mDelete');
   btn.disabled = true;
   try {
-    await store.deleteTicket(currentTicket.id);
+    const id = currentTicket.id;
+    await withUndo(`Ticket ${key} gelöscht.`, () => store.deleteTicket(id));
     closeDetail();
     await refresh();
-    toast('Ticket gelöscht.');
   } catch (e) {
     toast('Löschen fehlgeschlagen.');
     console.error(e);
@@ -1417,10 +1553,26 @@ async function deleteCurrentTicket() {
   }
 }
 
+// Ticket archivieren/wiederherstellen (aus dem Detail).
+async function toggleArchiveCurrent() {
+  if (!currentTicket || !currentTicket.id) return;
+  const t = currentTicket, toArch = !t.archiviert;
+  const btn = $('mArchive');
+  btn.disabled = true;
+  try {
+    await withUndo(toArch ? `Ticket ${ticketKey(t, projMap)} archiviert.` : `Ticket ${ticketKey(t, projMap)} wiederhergestellt.`,
+      () => store.saveTicket({ ...t, archiviert: toArch }));
+    closeDetail();
+    await refresh();
+  } catch (e) { toast('Aktion fehlgeschlagen.'); console.error(e); }
+  finally { btn.disabled = false; }
+}
+
 function closeDetail() {
   $('ov').classList.remove('show');
   $('f_status').disabled = false;   // Sperre des Anlegen-Modus zurücknehmen
   currentTicket = null;
+  try { history.replaceState(null, '', '#' + view); } catch { /* egal */ }
 }
 
 async function saveDetail() {
@@ -1947,8 +2099,11 @@ async function load() {
     store.listTickets(), store.listProjekte(), store.listSprints(), store.exportAll(),
   ]);
   projMap = Object.fromEntries(projekte.map(p => [p.id, p]));
-  tickets = sortByKey(tk, projMap);
-  ticketMap = Object.fromEntries(tickets.map(t => [t.id, t]));
+  const tkSorted = sortByKey(tk, projMap);
+  alleTickets = tkSorted;
+  archivTickets = tkSorted.filter(t => t.archiviert);
+  tickets = tkSorted.filter(t => !t.archiviert);   // Arbeitsansichten sehen nur Aktives
+  ticketMap = Object.fromEntries(tkSorted.map(t => [t.id, t]));
   sprints = sp;
   transitions = dump.transitions;
   worklogs = dump.worklogs;
@@ -2045,6 +2200,12 @@ function wire() {
   $('bulkToggle').addEventListener('click', () => setBulkMode(!bulkMode));
   $('bulkApply').addEventListener('click', bulkApply);
   $('bulkDelete').addEventListener('click', bulkDelete);
+  $('bulkArchive').addEventListener('click', bulkArchive);
+  $('archivToggle').addEventListener('click', () => {
+    archivMode = !archivMode;
+    if (bulkMode) setBulkMode(false);
+    render();
+  });
   $('bulkCancel').addEventListener('click', () => setBulkMode(false));
 
   $('cards').addEventListener('click', e => {
@@ -2070,6 +2231,8 @@ function wire() {
   });
 
   $('board').addEventListener('click', e => {
+    const add = e.target.closest('.bcol-add');
+    if (add) { openQuickAdd(add); return; }
     const card = e.target.closest('.bcard');
     if (card) openDetail(card.dataset.id);
   });
@@ -2177,6 +2340,7 @@ function wire() {
     if (b) saveProjectRow(b.dataset.id);
   });
   $('mDelete').addEventListener('click', deleteCurrentTicket);
+  $('mArchive').addEventListener('click', toggleArchiveCurrent);
   $('f_team').addEventListener('change', () => {
     fillKategorie($('f_team').value, '');   // anderes Team → andere Bereiche, Kategorie zurücksetzen
     applyTicketMask();
@@ -2227,6 +2391,7 @@ async function init() {
     await load();
     await initKunden();   // Kunden-Modul: Filter-Optionen + Events einmalig verdrahten
     setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
+    setUndoRunner(withUndo);       // Kunden-Löschen bekommt denselben Rückgängig-Toast
     setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
     fillFilters();
     fillZustaendigList();   // Zuständig-Vorschläge auch für Bulk-Feld ab Start verfügbar
@@ -2238,7 +2403,13 @@ async function init() {
   }
   wire();   // IMMER verdrahten → App bleibt in jedem Fall bedienbar
   try { applyKundenGating(); } catch (e) { console.error(e); }   // CS-Reiter/-Notizen je nach Nutzer
-  try { showView('tickets'); } catch (e) { console.error(e); }
+  // Start-Ansicht aus dem Hash (Deep-Link/Lesezeichen), sonst Tickets.
+  try {
+    const h = decodeURIComponent(location.hash.slice(1));
+    showView(HASH_VIEWS.includes(h) ? h : 'tickets');
+    if (h.startsWith('ticket/') || h.startsWith('kunde/')) await applyHash(h);
+  } catch (e) { console.error(e); }
+  window.addEventListener('hashchange', () => { applyHash(decodeURIComponent(location.hash.slice(1))).catch(console.error); });
 }
 
 init();

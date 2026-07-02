@@ -124,6 +124,7 @@
         <button class="sortdir" id="viewSave" type="button" title="Aktuelle Ansicht speichern">★</button>
         <button class="sortdir" id="viewDelete" type="button" title="Gewählte Ansicht löschen">🗑</button>
         <button class="sortdir" id="bulkToggle" type="button" title="Mehrfachauswahl ein/aus">☑</button>
+        <button class="sortdir" id="archivToggle" type="button" title="Archiv anzeigen">🗄</button>
         <div class="layouttoggle" id="ticketLayoutToggle" title="Ansicht: Karten oder Liste">
           <button type="button" data-layout="cards" title="Kartenansicht">▦ Karten</button>
           <button type="button" data-layout="list" title="Kompakte Liste">≣ Liste</button>
@@ -138,6 +139,7 @@
         <input id="bulkZust" list="zustaendigList" placeholder="Zuständig …" style="max-width:160px">
         <select class="filter" id="bulkSprint"><option value="">Sprint …</option></select>
         <button class="btn" id="bulkApply" type="button">Anwenden</button>
+        <button class="linktext" id="bulkArchive" type="button">Archivieren</button>
         <button class="linktext" id="bulkDelete" type="button">Löschen</button>
         <button class="btn ghost" id="bulkCancel" type="button">Fertig</button>
       </div>
@@ -412,6 +414,7 @@
     <div class="mfoot">
       <div style="display:flex;align-items:center;gap:14px">
         <button class="linktext" id="mDelete" style="visibility:hidden">Löschen</button>
+        <button class="linktext" id="mArchive" style="visibility:hidden">Archivieren</button>
         <button class="linktext" id="mTemplate" style="visibility:hidden">★ Als Vorlage</button>
         <span class="cv mono" id="mKey" style="color:var(--ink-soft)"></span>
       </div>

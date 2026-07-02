@@ -360,6 +360,13 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     $('cmdkInput').value = 'Kalender'; fire($('cmdkInput'), 'input'); await sleep(60);
     $('cmdkInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(120);
     assert($('view-kalender').style.display !== 'none', 'Palette wechselte nicht zum Kalender');
+    // Globale Suche: Kunden erscheinen als Treffer (CS-Nutzer)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    await waitFor(() => $('cmdk').classList.contains('show'));
+    $('cmdkInput').value = 'Nordsee'; fire($('cmdkInput'), 'input'); await sleep(80);
+    assert(/Kunde/.test($('cmdkList').textContent) && /Nordsee/.test($('cmdkList').textContent), 'Kunde nicht in Palette gefunden');
+    note('Palette findet Kunden (Nordsee) + Ansichten');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(60);
   });
   await step('kalender', async () => {
     assert($('kalGrid').querySelectorAll('.kalwd').length === 7 && $('kalGrid').querySelectorAll('.kalcell').length > 27, 'Kalender unvollständig');
@@ -478,6 +485,58 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     note('Kachel öffnet Detail; Panel-Kopf navigiert zur vollen Ansicht');
     nav('tickets'); await sleep(100);   // Ansicht für Folgeschritte (wiederkehr/cleanup) wiederherstellen
   });
+  await step('hash_routing', async () => {
+    nav('board'); await sleep(120);
+    assert(location.hash === '#board', 'Hash folgt der Ansicht nicht (erwartet #board, ist ' + location.hash + ')');
+    location.hash = '#tickets';
+    await waitFor(() => $('view-tickets').style.display !== 'none');
+    note('Hash ↔ Ansicht synchron (#board gesetzt, #tickets navigiert)');
+  });
+
+  await step('board_quickadd', async () => {
+    nav('board'); await waitFor(() => document.querySelector('#board .bcol-add'));
+    const add = document.querySelector('#board .bcol-add[data-status="todo"]');
+    assert(add, 'Quick-Add-Knopf fehlt');
+    add.click(); await sleep(80);
+    const inp = document.querySelector('#board .bcol-addinput');
+    assert(inp, 'Quick-Add-Eingabe fehlt');
+    inp.value = 'E2E QuickAdd';
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await waitFor(() => [...document.querySelectorAll('#board .bcol-body[data-status="todo"] .bcard')].some(c => c.textContent.includes('E2E QuickAdd')));
+    note('Quick-Add: Ticket direkt in Spalte „To do" angelegt (inkl. Transition)');
+  });
+
+  await step('ticket_archiv', async () => {
+    nav('tickets'); await sleep(100);
+    await openTicket('E2E QuickAdd');
+    $('mArchive').click();
+    await waitFor(() => !tcard('E2E QuickAdd'));
+    note('Ticket archiviert → aus aktiver Liste verschwunden');
+    $('archivToggle').click(); await sleep(150);
+    assert(tcard('E2E QuickAdd'), 'Ticket nicht im Archiv sichtbar');
+    await openTicket('E2E QuickAdd');
+    assert($('mArchive').textContent === 'Wiederherstellen', 'Archiv-Knopf zeigt nicht Wiederherstellen');
+    $('mArchive').click(); await sleep(250);
+    $('archivToggle').click(); await sleep(150);
+    await waitFor(() => !!tcard('E2E QuickAdd'));
+    note('Wiederhergestellt → zurück in aktiver Liste');
+  });
+
+  await step('ticket_undo', async () => {
+    await openTicket('E2E QuickAdd');
+    $('mDelete').click();
+    await waitFor(() => !tcard('E2E QuickAdd'));
+    const undoBtn = $('toast').querySelector('.toast-btn');
+    assert(undoBtn, 'Rückgängig-Knopf im Toast fehlt');
+    undoBtn.click();
+    await waitFor(() => !!tcard('E2E QuickAdd'));
+    note('Gelöscht → Rückgängig → Ticket ist wieder da');
+    await openTicket('E2E QuickAdd');
+    $('mDelete').click();
+    await waitFor(() => !tcard('E2E QuickAdd'));
+    note('Endgültig gelöscht (ohne Rückgängig)');
+  });
+
   await step('csv_export', async () => {
     const n = errors.length; $('csvBtn').click(); await sleep(150);
     assert(errors.length === n, 'CSV-Export warf Fehler'); note('CSV-Export ohne Fehler ausgelöst');

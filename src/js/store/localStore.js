@@ -107,6 +107,7 @@ function normalizeTicket(t) {
   if (!Array.isArray(o.checkliste)) o.checkliste = [];  // Subtasks {id,text,erledigt} (D.3)
   if (!Array.isArray(o.fotos))      o.fotos = [];       // Foto-Anhänge (data-URLs) (D.4)
   if (!Array.isArray(o.anhaenge))   o.anhaenge = [];     // Datei-Anhänge {id,name,type,size,data,at} (beliebige Dateien)
+  o.archiviert = !!o.archiviert;                          // archivierte Tickets: aus Arbeitsansichten raus, Historie bleibt
   if (o.wiederkehr == null)         o.wiederkehr = '';  // '' | woechentlich | monatlich | quartalsweise | jaehrlich (F.3)
   if (!Array.isArray(o.blockiert_von)) o.blockiert_von = [];   // ticket-ids, die dieses Ticket blockieren (G.1)
   if (o.schaetzung_sek === undefined)  o.schaetzung_sek = null; // Zeitschätzung in Sekunden (G.4)
@@ -304,6 +305,7 @@ export async function moveTicket(id, changes = {}) {
         checkliste: (ticket.checkliste || []).map(it => ({ id: uid(), text: it.text, erledigt: false })),
         fotos: [],
         anhaenge: [],
+        archiviert: false,
       }));
     }
     write(data);

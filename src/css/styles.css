@@ -357,6 +357,19 @@ select.filter:focus{outline:none;border-color:var(--accent)}
 
 .pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 
+/* Toast mit Aktions-Button (Rückgängig) */
+.toast .toast-btn{all:unset;cursor:pointer;margin-left:10px;padding:4px 12px;border-radius:7px;background:var(--accent);color:#fff;font-weight:700;font-size:12.5px}
+.toast .toast-btn:hover{filter:brightness(1.1)}
+
+/* Quick-Add im Board (+ Karte je Spalte) */
+.bcol-add{all:unset;cursor:pointer;display:block;text-align:left;margin:0 11px 11px;padding:7px 9px;border-radius:8px;font-size:12.5px;color:var(--ink-soft);transition:.12s}
+.bcol-add:hover{background:var(--row-hover);color:var(--ink)}
+.bcol-addform{margin:0 11px 11px}
+.bcol-addinput{width:100%;box-sizing:border-box;font-family:inherit;font-size:13px;padding:8px 10px;border-radius:8px;border:1px solid var(--accent);background:var(--input-bg);color:var(--ink);outline:none}
+
+/* Archiv-Umschalter aktiv */
+.sortdir.active{background:var(--accent);border-color:var(--accent);color:#fff}
+
 /* Karten ↔ Liste Umschalter (Tickets) */
 .layouttoggle{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
 .layouttoggle button{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ink-soft);padding:8px 12px;transition:.12s;white-space:nowrap}

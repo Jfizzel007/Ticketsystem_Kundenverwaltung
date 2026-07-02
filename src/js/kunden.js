@@ -96,6 +96,19 @@ let meinName = '';
 export function setCurrentUserName(n) { meinName = (n || '').trim(); }
 const meineKunden = () => meinName ? kunden.filter(k => (k.verantwortlich || '').trim() === meinName) : kunden;
 
+// Undo-Runner (von app.js gesetzt): führt eine destruktive Aktion mit Rückgängig-Toast aus.
+let undoRunner = null;
+export function setUndoRunner(fn) { undoRunner = fn; }
+
+// Kunde von außen öffnen (Command-Palette, Deep-Link) — per id ODER Kundennummer.
+export async function openKundeExtern(idOrNr) {
+  try {
+    await loadKunden();
+    const k = kunden.find(x => x.id === idOrNr || String(x.nr) === String(idOrNr));
+    if (k) openKundeSeite(k.id);
+  } catch (e) { console.error(e); }
+}
+
 function pill(arr, id) {
   const o = find(arr, id);
   return `<span class="pill" style="background:${o.soft};color:${o.color}"><span class="pd" style="background:${o.color}"></span>${esc(o.label)}</span>`;
@@ -434,10 +447,10 @@ async function deleteModal() {
   const typed = prompt(`Sicherheitsabfrage: zum Löschen den Kundennamen exakt eingeben:\n\n${name}`);
   if (typed === null) return;
   if (typed.trim() !== (name || '').trim()) { toast('Name stimmt nicht — Löschen abgebrochen'); return; }
-  await store.deleteKunde(id);
+  if (undoRunner) await undoRunner(`Kunde „${name}" gelöscht.`, () => store.deleteKunde(id));
+  else { await store.deleteKunde(id); toast('Gelöscht'); }
   closeModal();
   await refresh();   // löscht man den offenen Kunden, fällt refresh→renderKundeSeite auf die Übersicht zurück
-  toast('Gelöscht');
 }
 
 // ERP-Combobox (eigenes Popup statt nicht-stylebarem <datalist>).
