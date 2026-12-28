@@ -1,47 +1,22 @@
-# --- Secrets (NIEMALS committen) ---
+# Zugangsdaten gehören nie ins Repo
 .env
 .env.*
-*.local
 secrets.*
-**/service_role*
 
-# --- Node / Build ---
-node_modules/
-dist/
-build/
-.cache/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# --- Vite (lokale Artefakte) ---
-.vite/
-vite.config.js.timestamp-*
-vite.config.ts.timestamp-*
-
-# --- Supabase (lokale Artefakte) ---
-.supabase/
-supabase/.temp/
-supabase/.branches/
-
-# --- Claude Code (lokale, nicht zu teilende Einstellungen) ---
-.claude/settings.local.json
-
-# --- Tests (temporäre Treiber-HTML + Lauf-Protokoll) ---
-src/_e2e.html
-src/_drive.html
-tests/e2e/last-run.log
-
-# --- Editor / OS ---
-.vscode/*
-!.vscode/extensions.json
-.idea/
-.DS_Store
-Thumbs.db
-*.swp
-
-# --- Lokale Excel-/Office-Dateien (keine Kundendaten ins Repo) ---
+# Backups und Tabellen mit eigenen Daten
+ticketsystem-backup-*.json
 *.xlsx
 *.xls
+
+# Tests: erzeugte Dateien
+src/_e2e.html
+tests/e2e/last-run.log
+__pycache__/
+
+# Editor und Betriebssystem
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+*.log

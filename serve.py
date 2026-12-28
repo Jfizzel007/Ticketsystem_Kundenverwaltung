@@ -6,8 +6,15 @@
 # schlimmsten Fall "nichts mehr anklickbar". Dieser Server schickt bei JEDER Antwort
 # Cache-Control: no-store -> der Browser holt immer die aktuelle Version.
 #
-# Start: Doppelklick auf Start-Ticketsystem.bat  ODER  python serve.py [port]
+# Start: Doppelklick auf "Ticketsystem starten.bat"  ODER  python serve.py [port]
 # (Standard-Port 8000; das Konsolenfenster offen lassen.)
+#
+# Threading-Server (nicht TCPServer): Edge/Chrome oeffnen beim Start Leerlauf-
+# Verbindungen (Preconnect) ohne Anfrage. Ein Server mit nur einem Thread haengt
+# dahinter fest und beantwortet KEINE weiteren Anfragen -> Seite laedt nie.
+#
+# Nur 127.0.0.1: Die App ist damit ausschliesslich auf diesem Rechner erreichbar,
+# nicht fuer andere Geraete im Netzwerk.
 
 import http.server
 import socketserver
@@ -37,9 +44,12 @@ def main():
         print("FEHLER: src-Ordner nicht gefunden: %s" % ROOT)
         sys.exit(1)
     handler = functools.partial(NoCacheHandler, directory=ROOT)
-    socketserver.TCPServer.allow_reuse_address = True
+    # Unter Windows wuerde allow_reuse_address einen schon belegten Port stillschweigend
+    # doppelt vergeben -> dort aus, damit die Meldung "Port belegt" wirklich kommt.
+    socketserver.ThreadingTCPServer.allow_reuse_address = os.name != "nt"
+    socketserver.ThreadingTCPServer.daemon_threads = True
     try:
-        httpd = socketserver.TCPServer(("", PORT), handler)
+        httpd = socketserver.ThreadingTCPServer(("127.0.0.1", PORT), handler)
     except OSError as e:
         print("FEHLER: Port %d belegt? (%s)  -> anderen Port: python serve.py 8010" % (PORT, e))
         sys.exit(1)

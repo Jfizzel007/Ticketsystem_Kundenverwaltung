@@ -1,6 +1,6 @@
-# Lokaler Mini-Webserver fuer die Kundenverwaltung.
+# Lokaler Mini-Webserver fuer das Ticketsystem.
 # Keine Installation noetig - laeuft mit dem in Windows enthaltenen PowerShell.
-# Wird vom Starter "Kundenverwaltung starten.bat" aufgerufen (Fallback, falls kein Python da ist).
+# Wird vom Starter "Ticketsystem starten.bat" aufgerufen (Fallback, falls kein Python da ist).
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot 'src'
 $port = 8000
@@ -19,7 +19,7 @@ $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopba
 $listener.Start()
 $url = "http://localhost:$port/"
 Write-Host ""
-Write-Host "  Kundenverwaltung laeuft auf $url"
+Write-Host "  Ticketsystem laeuft auf $url"
 Write-Host "  Zum Beenden dieses Fenster schliessen."
 Write-Host ""
 Start-Process $url
