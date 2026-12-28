@@ -5,6 +5,7 @@ secrets.*
 
 # Backups und Tabellen mit eigenen Daten
 ticketsystem-backup-*.json
+tickets-*.csv
 *.xlsx
 *.xls
 
