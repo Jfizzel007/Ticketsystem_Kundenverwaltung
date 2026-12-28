@@ -5,8 +5,8 @@
 Tickets, Kanban-Board, Sprints und Kundenakte in einer Oberfläche. Läuft komplett im Browser,
 ohne Installation, ohne Konto und ohne Server.
 
-Entstanden ist es als privates Projekt aus einer einfachen Frage: Wie viel Ticketsystem bekommt man
-hin, wenn man auf Frameworks, Datenbank und Build-Schritt verzichtet?
+Entstanden ist es als privates Projekt aus Spaß an der Frage, ob sich ein Werkzeug wie Jira im
+Kleinen selbst bauen lässt, ohne Framework, Datenbank und Build-Schritt.
 
 ![Dashboard mit Kennzahlen, Board, Heute-Liste, Kundenstatus und Kalender](docs/bilder/dashboard.png)
 
