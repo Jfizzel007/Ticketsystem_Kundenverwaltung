@@ -1,6 +1,6 @@
 // app.js — UI. Kennt NUR die Store-Fassade (nie direkt localStorage).
-// M2.1: Ticket-Liste (Karten) + Suche/Filter. M2.2: Detail-Slide-over (Stammfelder
-// bearbeiten + Kommentare). Statuswechsel = M2.3 (über moveTicket).
+// Enthält Ticket-Liste, Detail, Board, Backlog, Reports, Kalender und Dashboard.
+// Die Kundenverwaltung liegt in kunden.js. Statuswechsel laufen immer über moveTicket.
 
 import * as store from './store/index.js';
 import { STATUS, PRIO, TYP, find, DEFAULTS } from './schema.js';
@@ -9,13 +9,17 @@ import { filterTickets, sortByKey, sortTickets, ticketKey } from './ticketfilter
 import { computeReport, txOf, leadTimeMs, cycleTimeMs, computeKundenAufwand, computeAuslastung, computeBurndown } from './reports.js';
 import { initKunden, renderKunden, renderKundenuebersicht, renderHeute, renderTermine, setTicketOpener, setTicketCreator, setKundenZugriff, setCurrentUserName, setUndoRunner, openKundeExtern, rerenderDetailIfOpen } from './kunden.js';
 import { initThemes } from './theme.js';
-import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getTicketLayout, setTicketLayout, getViews, setViews, getLastBackup, setLastBackup, getBackupHintDay, setBackupHintDay } from './session.js';
+import { getCurrentUserId, setCurrentUserId, getBoardBg, setBoardBg, getTicketLayout, setTicketLayout, getViews, setViews, getLastBackup, setLastBackup, getBackupHintDay, setBackupHintDay, hasViews, isDemoBarClosed, setDemoBarClosed } from './session.js';
 
 const $ = id => document.getElementById(id);
 
-// Escaped JEDEN Freitext vor innerHTML (Lesson „nutzereingaben-vor-innerhtml-escapen").
+// Escaped JEDEN Freitext vor innerHTML.
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Fotos/Anhänge liegen als data-URL vor. Ein fremdes Backup könnte dort etwas anderes
+// einschleusen (z. B. javascript:…) → alles, was keine data-URL ist, wird verworfen.
+const dataUrl = v => (/^data:/i.test(String(v ?? '')) ? esc(v) : '');
 
 const fmtDate = iso => {
   const d = new Date(iso);
@@ -28,7 +32,7 @@ const todayStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Mini-Markdown → sicheres HTML (escapt ZUERST, dann begrenzte Formatierung). (G.5)
+// Mini-Markdown → sicheres HTML (escapt ZUERST, dann begrenzte Formatierung).
 function mdToHtml(s) {
   let h = esc(String(s ?? ''));
   h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>');
@@ -38,7 +42,7 @@ function mdToHtml(s) {
   h = h.replace(/^(\s*)-\s+(.*)$/gm, '$1• $2');   // schlichte Aufzählung
   return h.replace(/\n/g, '<br>');
 }
-// Eingabe Stunden („1,5") → Sekunden; leer/ungültig → null. (G.4)
+// Eingabe Stunden („1,5") → Sekunden; leer/ungültig → null.
 function parseSchaetzung(s) {
   const v = parseFloat(String(s ?? '').replace(',', '.').trim());
   return (Number.isFinite(v) && v > 0) ? Math.round(v * 3600) : null;
@@ -69,16 +73,16 @@ let kundeMap = {};                // kunde_id -> Kunde
 let personen = [];                // Team/Personen (Zuständig-Combobox; Vorstufe Accounts)
 let teams = [];                   // Gruppen mit Bereichen (Routing/Feintriage)
 let teamMap = {};                 // team_id -> Team
-let vorlagen = [];                // Ticket-Vorlagen (F.2)
-let ticketMap = {};               // ticket_id -> Ticket (für Abhängigkeiten G.1)
+let vorlagen = [];                // Ticket-Vorlagen
+let ticketMap = {};               // ticket_id -> Ticket (für Abhängigkeiten)
 let currentUserId = '';           // „angemeldet als" (lokaler Auth-Platzhalter, session.js)
 let currentTicket = null;         // im Detail geöffnetes Ticket (Basis fürs vollständige Save)
 let view = 'tickets';             // aktive Ansicht: 'tickets' | 'board' | 'backlog'
 const filter = { q: '', status: '', zust: '', label: '', typ: '', prio: '', faellig: '', kunde: '', sprint: '' };
 let views = getViews();           // gespeicherte Filter-Ansichten (session.js)
-let bulkMode = false;             // Mehrfachauswahl-Modus (E.3)
+let bulkMode = false;             // Mehrfachauswahl-Modus
 const bulkSel = new Set();        // ausgewählte Ticket-ids im Bulk-Modus
-let ticketLayout = getTicketLayout();   // 'cards' | 'list' (Kompakt-Liste, Konzept 1)
+let ticketLayout = getTicketLayout();   // 'cards' | 'list' (Kompakt-Liste)
 let archivMode = false;                 // Tickets-Ansicht zeigt Archiv statt aktiver Tickets
 let alleTickets = [];                   // inkl. archivierte (Reports/Deep-Links)
 let archivTickets = [];                 // nur archivierte
@@ -120,6 +124,9 @@ function pill(label, soft, color) {
 // Betrag (Zahl) → „1.500,00 €"; leer bei null.
 const fmtEuro = n => (n == null || !Number.isFinite(n)) ? ''
   : n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+// Zahl → Eingabefeld („480,5"). Ohne das Komma läse parseBetrag den Punkt als
+// Tausendertrenner, und beim nächsten Speichern würden aus 480,5 € plötzlich 4805 €.
+const betragFeld = n => (n == null ? '' : String(n).replace('.', ','));
 // Eingabe „1.500,50" / „1500,5" → Zahl; ungültig/negativ → null.
 function parseBetrag(s) {
   const v = parseFloat(String(s ?? '').replace(/\./g, '').replace(',', '.').trim());
@@ -220,11 +227,14 @@ function toastAction(msg, label, fn) {
 // bei „Rückgängig" 1:1 zurückspielen (importAll). Fenster = solange der Toast steht.
 async function withUndo(msg, fn) {
   let dump = null;
+  const warDemo = store.isDemo(), alteAnsichten = views;
   try { dump = await store.exportAll(); } catch (e) { console.error(e); }
   await fn();
   if (!dump) { toast(msg); return; }
   toastAction(msg, 'Rückgängig', async () => {
-    try { await store.importAll(dump); await refresh(); toast('Wiederhergestellt.'); }
+    try { await store.importAll(dump); store.setDemo(warDemo);
+      views = alteAnsichten; setViews(views); fillViewSelect('');
+      await refresh(); toast('Wiederhergestellt.'); }
     catch (e) { toast('Wiederherstellen fehlgeschlagen.'); console.error(e); }
   });
 }
@@ -265,7 +275,7 @@ function cardHtml(t) {
   </div>`;
 }
 
-// --- Kompakt-Liste (Konzept 1): dichte, nach Projekt gruppierte Zeilen ---------
+// --- Kompakt-Liste: dichte, nach Projekt gruppierte Zeilen ---------
 function ticketRowHtml(t) {
   const st = find(STATUS, t.status);
   const ty = find(TYP, t.typ);
@@ -341,7 +351,7 @@ function render() {
   if (!pool.length) {
     host.innerHTML = archivMode
       ? '<div class="empty"><div class="big">Archiv ist leer</div>Erledigte Tickets lassen sich im Detail archivieren.</div>'
-      : '<div class="empty"><div class="big">Noch keine Tickets</div>Lege ein Ticket an, um zu starten.</div>';
+      : '<div class="empty"><div class="big">Noch keine Tickets</div>Lege ein Ticket an, um zu starten — oder sieh dir die App mit Beispieldaten an.<div class="empty-act"><button type="button" class="btn ghost js-demo-laden">Demo laden</button></div></div>';
   } else if (!shown.length) {
     host.innerHTML = '<div class="empty"><div class="big">Keine Treffer</div>Kein Ticket passt zu Suche &amp; Filter.</div>';
   } else {
@@ -364,7 +374,7 @@ function render() {
       : `${shown.length} von ${pool.length} Tickets`);
 }
 
-// --- Bento-Dashboard (Konzept 2): Kachel-Startseite, buendelt mehrere Module ----
+// --- Dashboard: Kachel-Startseite, buendelt mehrere Module ----
 const DASH_MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 function dashTicketMini(x) {
   return `<div class="bmini" data-id="${esc(x.id)}"><span class="bm-nr mono">${esc(ticketKey(x, projMap))}</span><span class="bm-t">${x.titel ? esc(x.titel) : '—'}</span></div>`;
@@ -476,7 +486,7 @@ function fillFilters() {
   }
 }
 
-// --- Gespeicherte Ansichten (E.2) --------------------------------------------
+// --- Gespeicherte Ansichten --------------------------------------------
 
 const FILTER_KEYS = ['q', 'status', 'zust', 'label', 'typ', 'prio', 'faellig', 'kunde', 'sprint'];
 
@@ -516,7 +526,7 @@ function deleteCurrentView() {
   toast('Ansicht gelöscht.');
 }
 
-// --- Bulk-Edit / Mehrfachauswahl (E.3) ---------------------------------------
+// --- Bulk-Edit / Mehrfachauswahl ---------------------------------------
 
 function fillBulkSelects() {
   $('bulkStatus').innerHTML = '<option value="">Status …</option>' +
@@ -602,7 +612,7 @@ async function bulkArchive() {
   } catch (e) { toast('Archivieren fehlgeschlagen.'); console.error(e); }
 }
 
-// --- Aktivitätsverlauf am Ticket (E.4) ---------------------------------------
+// --- Aktivitätsverlauf am Ticket ---------------------------------------
 
 // Vollständiger Aktivitäts-Verlauf: bündelt vorhandene Daten (erstellt, Statuswechsel,
 // Zeitbuchungen, Kommentare, Anhänge/Fotos) chronologisch — neueste zuerst.
@@ -618,7 +628,7 @@ function renderActivity(t, kom) {
   worklogs.filter(w => w.ticket_id === t.id).forEach(w =>
     ev.push({ at: w.created_at, ic: '⏱', html: `${esc(fmtDur(w.sekunden))} gebucht${w.kommentar ? ' · ' + esc(w.kommentar) : ''}`, by: w.by || '' }));
   (kom || []).forEach(k => {
-    const txt = (k.text || '').replace(/\s+/g, ' ').trim();
+    const txt = (k.text || '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
     ev.push({ at: k.created_at, ic: '💬', html: 'Kommentar: ' + esc(txt.slice(0, 70)) + (txt.length > 70 ? '…' : ''), by: k.by || '' });
   });
   (t.anhaenge || []).forEach(a => ev.push({ at: a.at, ic: '📎', html: 'Anhang: ' + esc(a.name || ''), by: '' }));
@@ -629,7 +639,7 @@ function renderActivity(t, kom) {
     `<div class="actrow"><span class="act-ic">${e.ic}</span><span class="wl-note">${e.html}</span><span class="act-meta">${e.by ? esc(e.by) + ' · ' : ''}${esc(fmtDate(e.at))}</span></div>`).join('');
 }
 
-// --- Abhängigkeiten / Blocker (G.1) ------------------------------------------
+// --- Abhängigkeiten / Blocker ------------------------------------------
 
 function renderBlockers() {
   const t = currentTicket;
@@ -704,7 +714,7 @@ function renderBoard() {
   if (boardGroup === 'bereich') { renderBoardBereich(base); return; }
 
   // Modus „Status" (Standard). Gruppe gewählt → ganze Gruppe (kein Sprint-Filter);
-  // sonst projektbezogene Aktiv-Sprint-Logik (A.5).
+  // sonst projektbezogene Aktiv-Sprint-Logik.
   let act = null, boardTickets, prefix = '';
   if (boardTeamFilter) {
     boardTickets = base;
@@ -853,7 +863,7 @@ function renderBoardBereich(base) {
   bindBoardSortable(onDropBereich, member);
 }
 
-// --- Drag & Drop (SortableJS, M3.2; Bereich-Modus C.3) -----------------------
+// --- Drag & Drop (SortableJS) -----------------------
 
 let boardSortables = [];
 let boardBusy = false;
@@ -1119,7 +1129,7 @@ function renderReports() {
   renderAuslastung();
 }
 
-// --- Kalender-Ansicht (G.3) --------------------------------------------------
+// --- Kalender-Ansicht --------------------------------------------------
 
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const _kalNow = new Date();
@@ -1155,7 +1165,7 @@ function kalShift(delta) {
   renderKalender();
 }
 
-// --- Command-Palette (G.2) ---------------------------------------------------
+// --- Command-Palette ---------------------------------------------------
 
 let cmdkItems = [], cmdkSel = 0;
 function cmdkActions() {
@@ -1175,6 +1185,8 @@ function cmdkActions() {
     { label: 'Teams verwalten', sub: 'Aktion', run: openTeamModal },
     { label: 'Projekte verwalten', sub: 'Aktion', run: openProjModal },
     { label: 'Vorlagen', sub: 'Aktion', run: openVorlagenModal },
+    { label: 'Demo laden', sub: 'Aktion', run: demoLaden },
+    { label: 'Leer starten', sub: 'Aktion', run: leerStarten },
   ];
 }
 function buildCmdk(q) {
@@ -1316,7 +1328,7 @@ function applyTicketMask() {
   const wb = $('worklogBlock'); if (wb) wb.style.display = member ? '' : 'none';
 }
 
-// Kompaktes Kunden-Mini-Profil unter der Kunde-Auswahl (USP-Schärfung, F.1).
+// Kompaktes Kunden-Mini-Profil unter der Kunde-Auswahl.
 function renderKundeMini(id) {
   const el = $('kundeMini');
   const k = id ? kundeMap[id] : null;
@@ -1357,7 +1369,7 @@ function renderWorklogs(list) {
   $('worklogSum').textContent = list.length
     ? `Gesamt gebucht: ${fmtDur(sum)} (${list.length} ${list.length === 1 ? 'Buchung' : 'Buchungen'})`
     : 'Noch keine Zeit gebucht.';
-  // Soll/Ist-Balken (G.4): nur wenn eine Schätzung gesetzt ist.
+  // Soll/Ist-Balken: nur wenn eine Schätzung gesetzt ist.
   const est = currentTicket && currentTicket.schaetzung_sek;
   const bar = $('schaetzBar');
   if (est) {
@@ -1374,7 +1386,7 @@ function renderWorklogs(list) {
     </div>`).join('');
 }
 
-// --- Fotos / Anhänge (D.4) ---------------------------------------------------
+// --- Fotos / Anhänge ---------------------------------------------------
 
 const FOTOS_MAX_CHARS = 4_500_000;   // grobe lokale Obergrenze (localStorage ~5–10 MB gesamt)
 
@@ -1402,7 +1414,7 @@ function renderFotos(list) {
   $('fotosSum').textContent = list.length ? `${list.length} Foto${list.length === 1 ? '' : 's'}` : 'Keine Fotos.';
   $('fotosGrid').innerHTML = list.map(f =>
     `<div class="foto">
-      <img class="foto-thumb" src="${f.data}" alt="${esc(f.name || 'Foto')}" data-id="${esc(f.id)}">
+      <img class="foto-thumb" src="${dataUrl(f.data)}" alt="${esc(f.name || 'Foto')}" data-id="${esc(f.id)}">
       <button class="foto-del" data-id="${esc(f.id)}" title="Entfernen">✕</button>
     </div>`).join('');
 }
@@ -1419,7 +1431,7 @@ async function addFotos(files) {
       catch (e) { toast('Bild konnte nicht verarbeitet werden.'); console.error(e); continue; }
       const fotos = [...(currentTicket.fotos || []), { id: uiId(), name: f.name || 'Foto', data: dataUrl, at: new Date().toISOString() }];
       if (JSON.stringify(fotos).length > FOTOS_MAX_CHARS) {
-        toast('Lokales Foto-Limit erreicht — bitte Backup/Phase-2-Backend.');
+        toast('Lokales Foto-Limit erreicht — bitte ältere Dateien entfernen.');
         break;
       }
       try {
@@ -1450,7 +1462,7 @@ async function deleteFoto(id) {
 function openLightbox(id) {
   const f = (currentTicket.fotos || []).find(x => x.id === id);
   if (!f) return;
-  $('fotoLightboxImg').src = f.data;
+  $('fotoLightboxImg').src = /^data:/i.test(f.data || '') ? f.data : '';
   $('fotoLightbox').classList.add('show');
 }
 function closeLightbox() { $('fotoLightbox').classList.remove('show'); $('fotoLightboxImg').src = ''; }
@@ -1491,7 +1503,7 @@ function renderAnhaenge(list) {
       <span class="anh-ic">${anhIcon(a)}</span>
       <span class="anh-name" title="${esc(a.name || '')}">${esc(a.name || 'Datei')}</span>
       <span class="anh-size">${esc(fmtBytes(a.size))}</span>
-      <a class="anh-dl" href="${esc(a.data || '')}" download="${esc(a.name || 'datei')}" title="Herunterladen">⬇</a>
+      <a class="anh-dl" href="${dataUrl(a.data)}" download="${esc(a.name || 'datei')}" title="Herunterladen">⬇</a>
       <button class="anh-del" data-id="${esc(a.id)}" title="Entfernen">✕</button>
     </div>`).join('');
 }
@@ -1506,7 +1518,7 @@ async function addAnhaenge(files) {
       try { dataUrl = await fileToDataUrl(f); }
       catch (e) { toast('Datei konnte nicht gelesen werden.'); console.error(e); continue; }
       const anhaenge = [...(currentTicket.anhaenge || []), { id: uiId(), name: f.name || 'Datei', type: f.type || '', size: f.size || 0, data: dataUrl, at: new Date().toISOString() }];
-      if (JSON.stringify(anhaenge).length > ANH_MAX_CHARS) { toast('Lokales Anhang-Limit erreicht — bitte Backup/Phase-2-Backend.'); break; }
+      if (JSON.stringify(anhaenge).length > ANH_MAX_CHARS) { toast('Lokales Anhang-Limit erreicht — bitte ältere Dateien entfernen.'); break; }
       try { currentTicket = await store.saveTicket({ ...currentTicket, anhaenge }); added++; }
       catch (e) { toast(e && e.code === 'QUOTA' ? 'Speicher voll — Anhang nicht gespeichert.' : 'Speichern fehlgeschlagen.'); console.error(e); break; }
     }
@@ -1532,18 +1544,18 @@ function fotoBadge(t) {
   const n = (t.fotos || []).length;
   return n ? `<span class="ckbadge" title="${n} Foto(s)">🖼 ${n}</span>` : '';
 }
-// Wiederkehr-Badge (F.3).
+// Wiederkehr-Badge.
 const WIEDERKEHR_LABEL = { woechentlich: 'wöchentlich', monatlich: 'monatlich', quartalsweise: 'quartalsweise', jaehrlich: 'jährlich' };
 function recurBadge(t) {
   return t.wiederkehr ? `<span class="ckbadge" title="Wiederkehrend: ${esc(WIEDERKEHR_LABEL[t.wiederkehr] || t.wiederkehr)}">🔁</span>` : '';
 }
-// Blockiert = mindestens ein noch nicht erledigter Blocker (G.1).
+// Blockiert = mindestens ein noch nicht erledigter Blocker.
 function isBlocked(t) {
   return (t.blockiert_von || []).some(id => { const b = ticketMap[id]; return b && b.status !== 'erledigt'; });
 }
 function blockBadge(t) { return isBlocked(t) ? '<span class="due over">⛔ blockiert</span>' : ''; }
 
-// --- Checkliste / Subtasks (D.3) ---------------------------------------------
+// --- Checkliste / Subtasks ---------------------------------------------
 
 function renderCheckliste(list) {
   const done = list.filter(i => i.erledigt).length;
@@ -1595,7 +1607,7 @@ async function openDetail(id) {
     $('f_zustaendig').value = t.zustaendig || '';
     $('f_labels').value = (t.labels || []).join(', ');
     $('f_faellig').value = t.faellig || '';
-    $('f_betrag').value = t.betrag != null ? String(t.betrag) : '';
+    $('f_betrag').value = betragFeld(t.betrag);
     $('f_wiederkehr').value = t.wiederkehr || '';
     fillSelects(t);
     $('f_status').disabled = false;           // Bearbeiten: Statuswechsel erlaubt (→ moveTicket)
@@ -1621,7 +1633,7 @@ async function openDetail(id) {
     renderFotos(t.fotos || []);
     renderAnhaenge(t.anhaenge || []);
     // Aktivitäts-Verlauf wird oben (mit geladenen Kommentaren) gerendert — kein zweiter Aufruf hier,
-    // sonst würde er den Feed ohne Kommentare überschreiben (Reviewer-Befund).
+    // sonst würde er den Feed ohne Kommentare überschreiben.
     $('f_checkitem').value = '';
     $('f_wl_dauer').value = '';
     $('f_wl_dauer').classList.remove('invalid');
@@ -1656,7 +1668,7 @@ function openNew(preset = {}) {
   $('f_zustaendig').value = c.zustaendig || '';
   $('f_labels').value = (c.labels || []).join(', ');
   $('f_faellig').value = c.faellig || '';
-  $('f_betrag').value = c.betrag != null ? String(c.betrag) : '';
+  $('f_betrag').value = betragFeld(c.betrag);
   $('f_wiederkehr').value = c.wiederkehr || '';
   $('f_schaetzung').value = c.schaetzung_sek ? String(c.schaetzung_sek / 3600) : '';
   fillSelects(c);
@@ -1726,8 +1738,8 @@ async function saveDetail() {
   btn.disabled = true;
   const isNew = !currentTicket.id;
   try {
-    // Vollständiges Objekt als Basis (Lesson „save-vollstaendiges-objekt"); bei bestehenden
-    // Tickets bleibt der Status unverändert — Wechsel läuft über moveTicket (M2.3), nicht über
+    // Vollständiges Objekt als Basis; bei bestehenden
+    // Tickets bleibt der Status unverändert — Wechsel läuft über moveTicket, nicht über
     // saveTicket. Neue Tickets werden mit dem Default-Status (Backlog) angelegt.
     await store.saveTicket({
       ...currentTicket,
@@ -1815,13 +1827,13 @@ async function addWorklogEntry() {
   }
 }
 
-// Statuswechsel läuft über moveTicket (Lesson „statuswechsel-nur-ueber-moveticket"):
+// Statuswechsel läuft über moveTicket:
 // nur so entsteht die status_transition. NICHT über saveTicket/saveDetail.
 async function changeStatus(newStatus) {
   if (!currentTicket || newStatus === currentTicket.status) return;
   if (!currentTicket.id) { currentTicket.status = newStatus; return; }  // neues Ticket: nur lokal
   const sel = $('f_status');
-  // Weiche Warnung: erledigen trotz offener Blocker (G.1)
+  // Weiche Warnung: erledigen trotz offener Blocker
   if (newStatus === 'erledigt' && isBlocked(currentTicket)
       && !confirm('Dieses Ticket hat noch offene Blocker. Trotzdem als erledigt markieren?')) {
     sel.value = currentTicket.status;
@@ -1853,7 +1865,7 @@ async function saveNewSprint() {
     toast('Sprint-Name darf nicht leer sein.');
     return;
   }
-  const pid = $('sprintProj').value || Object.values(projMap)[0]?.id || null;   // gewähltes Projekt (A.5)
+  const pid = $('sprintProj').value || Object.values(projMap)[0]?.id || null;   // gewähltes Projekt
   const btn = $('sprintSave');
   btn.disabled = true;
   try {
@@ -2101,7 +2113,7 @@ async function deleteTeamRow(id) {
   } catch (e) { toast('Löschen fehlgeschlagen.'); console.error(e); }
 }
 
-// --- Ticket-Vorlagen (F.2) ---------------------------------------------------
+// --- Ticket-Vorlagen ---------------------------------------------------
 
 function renderVorlagenList() {
   const host = $('vorlList');
@@ -2167,7 +2179,7 @@ async function saveAsVorlage() {
 
 // --- Laden / Wiring ----------------------------------------------------------
 
-// --- Export / Import / CSV (M7.1) --------------------------------------------
+// --- Export / Import / CSV --------------------------------------------
 
 function download(filename, blob) {
   const a = document.createElement('a');
@@ -2202,11 +2214,74 @@ function applyA11yLabels() {
   });
 }
 
+// --- Beispieldaten (Demo) ----------------------------------------------------
+// Ein frischer Browser startet mit Beispieldaten; „Demo laden" holt sie jederzeit frisch,
+// „Leer starten" räumt alles weg. Beides fragt nach und lässt sich rückgängig machen.
+
+const demoTicket = () => alleTickets.find(t => ticketKey(t, projMap) === store.DEMO_VOLL.ticket);
+const demoKunde = () => kunden.find(k => String(k.nr) === store.DEMO_VOLL.kunde);
+
+function renderDemoBar() {
+  $('demoBar').style.display = store.isDemo() && !isDemoBarClosed() ? '' : 'none';
+  $('demoTicketBtn').style.display = demoTicket() ? '' : 'none';
+  $('demoKundeBtn').style.display = demoKunde() && currentUserCanSeeKunden() ? '' : 'none';
+}
+
+// Beispiel-Ansichten ergänzen bzw. wieder entfernen; eigene Ansichten bleiben unberührt.
+function demoAnsichten(an) {
+  const namen = store.DEMO_ANSICHTEN.map(v => v.name);
+  views = views.filter(v => !namen.includes(v.name)).concat(an ? store.DEMO_ANSICHTEN : []);
+  setViews(views);
+  fillViewSelect('');
+}
+
+// Filter zeigen auf IDs des alten Bestands (Projekt, Kunde, Sprint) → alles zurücksetzen.
+function resetAnsicht() {
+  FILTER_KEYS.forEach(k => { filter[k] = ''; });
+  $('search').value = '';
+  projektFilter = ''; boardTeamFilter = ''; boardGroup = 'status'; boardSwim = 'none';
+  archivMode = false;
+  if (bulkMode) setBulkMode(false);
+}
+
+async function demoLaden() {
+  const eigene = !store.isDemo() && (alleTickets.length + kunden.length) > 0;
+  if (!confirm(eigene
+    ? 'Demo laden? Deine eigenen Daten werden durch die Beispieldaten ersetzt. Sichere sie vorher mit „Backup (JSON)".'
+    : 'Demo laden? Du bekommst einen frischen, voll ausgefüllten Beispielbestand.')) return;
+  try {
+    await withUndo('Beispieldaten geladen.', async () => {
+      await store.loadDemo();
+      setDemoBarClosed(false);
+      demoAnsichten(true);
+      resetAnsicht();
+      await refresh();
+    });
+    showView('dashboard');
+  } catch (e) { toast('Demo konnte nicht geladen werden.'); console.error(e); }
+}
+
+async function leerStarten() {
+  if (!confirm(store.isDemo()
+    ? 'Leer starten? Alle Beispieldaten werden entfernt.'
+    : 'Leer starten? ALLE deine Daten werden entfernt. Sichere sie vorher mit „Backup (JSON)".')) return;
+  try {
+    await withUndo('Alles leer, du kannst loslegen.', async () => {
+      await store.clearAll();
+      demoAnsichten(false);
+      resetAnsicht();
+      await refresh();
+    });
+    showView('tickets');
+  } catch (e) { toast('Leeren fehlgeschlagen.'); console.error(e); }
+}
+
 // Backup-Erinnerung: localStorage ist flüchtig — nach 14 Tagen ohne Backup dezent erinnern
 // (max. 1× pro Tag). „Jetzt sichern" löst direkt den JSON-Export aus.
 function maybeBackupHint() {
   try {
     const today = todayStr();
+    if (store.isDemo()) return;   // Beispieldaten muss niemand sichern
     if (getBackupHintDay() === today) return;
     if ((alleTickets.length + kunden.length) === 0) return;
     const last = getLastBackup();
@@ -2229,6 +2304,7 @@ function restoreJson(file) {
       }
       if (!confirm('Backup einlesen? Der AKTUELLE Datenbestand (Tickets, Kunden, Sprints, Worklogs …) wird überschrieben.')) return;
       await store.importAll(imp);
+      store.setDemo(false);   // ab jetzt eigene Daten
       await refresh();
       setLastBackup(new Date().toISOString());   // frisch eingelesen = Stand liegt als Datei vor
       toast('Backup eingelesen.');
@@ -2303,7 +2379,7 @@ function teamName(id) { const t = teams.find(x => x.id === id); return t ? t.nam
 // Customer-Success-Zugriff: Darf der „angemeldete" Nutzer Kunden(-notizen) sehen?
 // CS = Mitglied eines Teams mit Flag `kundenzugriff`. Fail-open, wenn KEIN Team das Flag
 // gesetzt hat (sonst sperrt man sich bei un-konfigurierten Daten komplett aus).
-// HINWEIS: lokaler UI-Schutz, KEINE harte Sicherheit — echte Durchsetzung erst mit Backend (Phase 2).
+// HINWEIS: lokaler UI-Schutz, KEINE harte Sicherheit — echte Durchsetzung erst mit einem Backend.
 function csTeams() { return teams.filter(t => t && t.kundenzugriff); }
 function currentUserCanSeeKunden() {
   const cs = csTeams();
@@ -2347,11 +2423,21 @@ async function refresh() {
   fillFilters();
   fillCurrentUserSelect();
   applyKundenGating();   // CS-Zugriff nach (evtl.) Nutzer-/Team-Wechsel neu anwenden
+  renderDemoBar();
   renderActive();
   rerenderDetailIfOpen();   // offene Kunden-Detailseite aktuell halten (Cross-View-Frische)
 }
 
 function wire() {
+  // Beispieldaten: Knöpfe in Seitenleiste, Hinweisleiste und im leeren Zustand
+  $('demoBtn').addEventListener('click', demoLaden);
+  $('leerBtn').addEventListener('click', leerStarten);
+  $('demoLeerBtn').addEventListener('click', leerStarten);
+  $('demoTicketBtn').addEventListener('click', () => { const t = demoTicket(); if (t) openDetail(t.id); });
+  $('demoKundeBtn').addEventListener('click', () => { const k = demoKunde(); if (k) { showView('kunden'); openKundeExtern(k.id); } });
+  $('demoZuBtn').addEventListener('click', () => { setDemoBarClosed(true); renderDemoBar(); });
+  document.addEventListener('click', e => { if (e.target.closest('.js-demo-laden')) demoLaden(); });
+
   $('search').addEventListener('input',  e => { filter.q = e.target.value; render(); });
   $('fStatus').addEventListener('change', e => { filter.status = e.target.value; render(); });
   $('fTyp').addEventListener('change',    e => { filter.typ = e.target.value; render(); });
@@ -2362,12 +2448,12 @@ function wire() {
   $('fSprint').addEventListener('change', e => { filter.sprint = e.target.value; render(); });
   $('fFaellig').addEventListener('change', e => { filter.faellig = e.target.value; render(); });
 
-  // Gespeicherte Ansichten (E.2)
+  // Gespeicherte Ansichten
   $('viewSelect').addEventListener('change', e => { if (e.target.value) applyView(e.target.value); });
   $('viewSave').addEventListener('click', saveCurrentView);
   $('viewDelete').addEventListener('click', deleteCurrentView);
 
-  // Bulk-Edit (E.3)
+  // Bulk-Edit
   $('bulkToggle').addEventListener('click', () => setBulkMode(!bulkMode));
   $('bulkApply').addEventListener('click', bulkApply);
   $('bulkDelete').addEventListener('click', bulkDelete);
@@ -2385,7 +2471,7 @@ function wire() {
     if (bulkMode) toggleSelect(card.dataset.id);   // im Auswahl-Modus: selektieren statt öffnen
     else openDetail(card.dataset.id);
   });
-  // Karten ↔ Liste umschalten (Kompakt-Liste, Konzept 1)
+  // Karten ↔ Liste umschalten (Kompakt-Liste)
   applyTicketLayoutBtns();
   $('ticketLayoutToggle').querySelectorAll('button[data-layout]').forEach(b => b.onclick = () => {
     ticketLayout = b.dataset.layout === 'list' ? 'list' : 'cards';
@@ -2450,13 +2536,13 @@ function wire() {
   document.querySelectorAll('.nav button[data-view]').forEach(b =>
     b.addEventListener('click', () => showView(b.dataset.view)));
 
-  // Kalender (G.3)
+  // Kalender
   $('kalPrev').addEventListener('click', () => kalShift(-1));
   $('kalNext').addEventListener('click', () => kalShift(1));
   $('kalToday').addEventListener('click', () => { kalY = new Date().getFullYear(); kalM = new Date().getMonth(); renderKalender(); });
   $('kalGrid').addEventListener('click', e => { const c = e.target.closest('.kalchip'); if (c) openDetail(c.dataset.id); });
 
-  // Command-Palette (G.2)
+  // Command-Palette
   $('cmdkInput').addEventListener('input', e => { cmdkItems = buildCmdk(e.target.value); cmdkSel = 0; renderCmdk(); });
   $('cmdkInput').addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); cmdkSel = Math.min(cmdkSel + 1, cmdkItems.length - 1); renderCmdk(); }
@@ -2562,13 +2648,15 @@ async function init() {
   try {
     await load();
     await initKunden();   // Kunden-Modul: Filter-Optionen + Events einmalig verdrahten
-    setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen (M6.3)
+    setTicketOpener(openDetail);   // Kunde-Seite kann Ticket-Detail öffnen
     setUndoRunner(withUndo);       // Kunden-Löschen bekommt denselben Rückgängig-Toast
     setTicketCreator(kundeId => openNew({ kunde_id: kundeId }));   // Schnell-Ticket beim Kunden
     fillFilters();
     fillZustaendigList();   // Zuständig-Vorschläge auch für Bulk-Feld ab Start verfügbar
     fillCurrentUserSelect();
+    if (store.isDemo() && !hasViews()) demoAnsichten(true);   // allererster Start
     fillViewSelect('');
+    renderDemoBar();
     applyA11yLabels();
     maybeBackupHint();
   } catch (e) {

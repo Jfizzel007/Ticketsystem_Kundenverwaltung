@@ -2,7 +2,7 @@
 // Helfer (esc/fmtD/toast/pill) sind modul-gescopt, kollidieren NICHT mit app.js.
 // DOM-IDs sind k-präfixiert (kstats/ksearch/kfStatus/kcards …), weil die Ticket-App
 // dieselben Namen (cards/search/fStatus/ov …) belegt. Kennt nur die Store-Fassade.
-// M6.2: Übersicht (Karten/KPIs/Filter/Sort/Kundenmodus) + Modal (CRUD) + Detailseite
+// Übersicht (Karten/KPIs/Filter/Sort/Kundenmodus) + Modal (CRUD) + Detailseite
 // (Stammdaten/inline-Edit, Gesprächsverlauf inkl. Q&A, To-dos).
 
 import * as store from './store/index.js';
@@ -22,18 +22,21 @@ function fmtD(d) {
   return `${dd}.${m}.${y.slice(2)}`;
 }
 // Gültiges ISO-Datum (YYYY-MM-DD)? Termin-Kacheln zerlegen das Datum per split('-');
-// ein krummer Import-Wert ergäbe sonst „undefined"-Kacheln (Audit-Befund).
+// ein krummer Import-Wert ergäbe sonst „undefined"-Kacheln.
 const isISO = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 // Timeline-Datum: nimmt Datum-Teil aus ISO-Datum oder -Zeitstempel.
 const tlDate = at => fmtD(String(at || '').slice(0, 10));
 
 // Vereint Ereignisse rund um einen Kunden chronologisch (neueste zuerst, max. 60):
-// angelegte Tickets, Statuswechsel (Transition-Log), Kommentare, Gespräche. (F.1, USP)
+// angelegte Tickets, Statuswechsel (Transition-Log), Kommentare, Gespräche.
 function buildKundeTimeline(k, myTickets) {
   const ref = {}; const ids = new Set();
   myTickets.forEach(tk => { ref[tk.id] = ticketKey(tk, projMapK); ids.add(tk.id); });
   const ev = [];
-  const cut = s => { s = String(s || ''); return s.length > 80 ? s.slice(0, 80) + '…' : s; };
+  const cut = s => {   // Kurzfassung ohne Markdown-Zeichen
+    s = String(s || '').replace(/[*`]/g, '');
+    return s.length > 80 ? s.slice(0, 80) + '…' : s;
+  };
   myTickets.forEach(tk => ev.push({ at: tk.created_at || '', icon: '🆕',
     html: `Ticket <span class="cv mono">${esc(ref[tk.id])}</span> angelegt: ${esc(tk.titel || '—')}` }));
   allTransitions.filter(tr => ids.has(tr.ticket_id)).forEach(tr => {
@@ -75,8 +78,8 @@ let qaOpenId = null;          // aufgeklappter Q&A-Eintrag (id)
 let heuteFragenOpen = new Set();  // im Heute-Cockpit aufgeklappte Fragen-Gruppen (Kunden-ids)
 let detailReturn = 'kunden';      // Ursprungs-View der offenen Detailseite (für „Zurück")
 let allTickets = [];              // alle Tickets (für „Verknüpfte Tickets" je Kunde)
-let allTransitions = [];          // status_transition-Log (für Kunden-Timeline, F.1)
-let allKommentare = [];           // Kommentare (für Kunden-Timeline, F.1)
+let allTransitions = [];          // status_transition-Log (für Kunden-Timeline)
+let allKommentare = [];           // Kommentare (für Kunden-Timeline)
 let projMapK = {};                // projekt_id -> Projekt (für ticketKey)
 let ticketOpener = null;          // von app.js registriert: öffnet ein Ticket-Detail
 let ticketCreator = null;         // von app.js registriert: legt ein Ticket für einen Kunden an
@@ -126,7 +129,7 @@ function ampelDot(id) {
   const a = ampelOf(id);
   return a ? `<span class="ampeldot" style="background:${a.color}" title="${esc(a.label)}"></span>` : '';
 }
-// Klickbare Zähl-Leiste (wie Screenshot): pro Ampelfarbe Anzahl; Klick filtert beide Kunden-Ansichten.
+// Klickbare Zähl-Leiste: pro Ampelfarbe Anzahl; Klick filtert beide Kunden-Ansichten.
 // Rendert in ALLE .js-kampel (Karten-View + Tabellen-View), Filterzustand ist gemeinsam.
 function renderAmpelLeiste() {
   const hosts = document.querySelectorAll('.js-kampel');
@@ -850,7 +853,7 @@ function renderKundeSeite() {
     const g = kk && (kk.gespraeche || []).find(x => x.id === gid);
     editGespraechId = gid;
     // Kanal des Eintrags immer übernehmen, sonst überschreibt das Speichern den
-    // ursprünglichen Kanal mit dem zuletzt aktiven Default (Audit-Befund).
+    // ursprünglichen Kanal mit dem zuletzt aktiven Default.
     selKanal = (g && g.kanal) ? g.kanal : 'telefon';
     if (g && g.qa && g.qa.length) gMode = 'qa';
     else gMode = 'notiz';
@@ -976,7 +979,7 @@ function renderHeuteBody() {
   if (fragenProKunde.length) parts.push(block('Offene Fragen', offeneFragenGesamt, fragenProKunde.map(fragenGroup).join('')));
   if (ueberTodos.length) parts.push(block('Überfällige Aufgaben', ueberTodos.length, ueberTodos.map(it => todoRow(it, true)).join(''), true));
   if (heuteTodos.length) parts.push(block('Heute fällige Aufgaben', heuteTodos.length, heuteTodos.map(it => todoRow(it, false)).join('')));
-  if (offeneTodos.length) parts.push(block('Offene Aufgaben (ohne Termin)', offeneTodos.length, offeneTodos.map(it => todoRow(it, false)).join('')));
+  if (offeneTodos.length) parts.push(block('Weitere offene Aufgaben', offeneTodos.length, offeneTodos.map(it => todoRow(it, false)).join('')));
 
   const el = $('kheuteBody');
   if (!parts.length) {
@@ -1067,7 +1070,7 @@ export async function initKunden() {
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'p' || e.key === 'P')) {
       // Bei offenem Modal nicht greifen — sonst rendert das Karten-Grid im Hintergrund
-      // neu, während der Nutzer im Formular tippt (Audit-Befund).
+      // neu, während der Nutzer im Formular tippt.
       const ov = $('ov'), kov = $('kov');
       if ((ov && ov.classList.contains('show')) || (kov && kov.classList.contains('show'))) return;
       e.preventDefault();

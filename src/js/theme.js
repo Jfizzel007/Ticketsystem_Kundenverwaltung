@@ -31,7 +31,7 @@ const THEMES = [
 
 function current() {
   const saved = localStorage.getItem(THEME_KEY);
-  // Default beim ersten Start = "hell" (Spec/CLAUDE.md §3: Standard = hell).
+  // Default beim ersten Start = "hell".
   return THEMES.some(t => t.id === saved) ? saved : 'hell';
 }
 

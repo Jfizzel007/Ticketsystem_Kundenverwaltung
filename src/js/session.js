@@ -1,6 +1,6 @@
 // Lokaler Auth-PLATZHALTER: „angemeldet als …". Bewusst NICHT über die Store-Fassade
 // — analog zu theme.js eine reine Oberflächen-/Sitzungs-Sache, kein geteilter Datensatz.
-// In Phase 2 (PocketBase Auth) ersetzt der echte angemeldete Nutzer diese Auswahl;
+// Mit einem Backend würde der echte angemeldete Nutzer diese Auswahl ersetzen;
 // die ID hier ist eine personen-id (siehe localStore: personen = Vorstufe zu Accounts).
 
 const CURRENT_USER_KEY = 'werkbank_current_user';
@@ -53,5 +53,17 @@ export function getViews() {
 }
 export function setViews(list) {
   try { localStorage.setItem(VIEWS_KEY, JSON.stringify(Array.isArray(list) ? list : [])); }
+  catch { /* ohne Persistenz */ }
+}
+// Wurden je Ansichten gespeichert? Unterscheidet „noch nie" von „alle gelöscht".
+export function hasViews() {
+  try { return localStorage.getItem(VIEWS_KEY) !== null; } catch { return true; }
+}
+
+// Hinweisleiste „Beispieldaten" weggeklickt?
+const DEMO_BAR_KEY = 'werkbank_demo_bar_closed';
+export function isDemoBarClosed() { try { return localStorage.getItem(DEMO_BAR_KEY) === '1'; } catch { return false; } }
+export function setDemoBarClosed(zu) {
+  try { if (zu) localStorage.setItem(DEMO_BAR_KEY, '1'); else localStorage.removeItem(DEMO_BAR_KEY); }
   catch { /* ohne Persistenz */ }
 }

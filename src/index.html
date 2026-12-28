@@ -4,9 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ticketsystem</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/styles.css">
   <script>
     // Früh-Wächter (modul-frei, läuft VOR den ES-Modulen): Bricht ein Modul beim Laden ab
@@ -39,7 +38,6 @@
       <select id="currentUser" class="filter"></select>
     </div>
     <nav class="nav">
-      <!-- Backlog, Reports folgen ab Meilenstein 4. -->
       <button data-view="dashboard">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard
       </button>
@@ -72,16 +70,29 @@
       </button>
     </nav>
     <div class="foot">
-      <button id="csvBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>CSV (Tickets)</button>
-      <button id="exportBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Backup (JSON)</button>
-      <button id="importBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Backup einlesen</button>
+      <button id="csvBtn" title="Tickets als CSV-Datei speichern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>CSV (Tickets)</button>
+      <button id="exportBtn" title="Alle Daten als Datei sichern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Backup (JSON)</button>
+      <button id="importBtn" title="Eine gesicherte Datei wieder einlesen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Backup einlesen</button>
       <input type="file" id="importFile" accept="application/json" hidden>
+      <button id="demoBtn" title="Beispieldaten laden: alles einmal ausgefüllt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><line x1="7.5" y1="15" x2="16.5" y2="15"/></svg>Demo laden</button>
+      <button id="leerBtn" title="Alle Daten entfernen und leer beginnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="19"/><line x1="15" y1="13" x2="9" y2="19"/></svg>Leer starten</button>
     </div>
     <div class="themes" id="themes"></div>
     <div class="skins" id="skins"></div>
   </aside>
 
   <main class="main">
+    <!-- Hinweis, solange die Beispieldaten geladen sind (app.js: renderDemoBar) -->
+    <div class="demobar" id="demoBar" style="display:none">
+      <span class="demobar-t"><b>Beispieldaten</b> Alles ist frei erfunden und liegt nur in deinem Browser. Du kannst alles ändern.</span>
+      <span class="demobar-a">
+        <button type="button" id="demoTicketBtn">Ticket mit allen Feldern</button>
+        <button type="button" id="demoKundeBtn">Kunde mit allen Feldern</button>
+        <button type="button" id="demoLeerBtn">Leer starten</button>
+        <button type="button" id="demoZuBtn" class="demobar-x" aria-label="Hinweis ausblenden" title="Hinweis ausblenden">✕</button>
+      </span>
+    </div>
+
     <section id="view-dashboard" style="display:none">
       <div class="head"><div><h1>Dashboard</h1><div class="sub">Alles auf einen Blick — Board, Heute, Kunden &amp; Kalender.</div></div></div>
       <div id="dashboardBody"></div>
@@ -133,7 +144,7 @@
 
       <div class="fchips" id="filterChips" style="display:none"></div>
 
-      <!-- Bulk-Edit-Leiste (E.3): erscheint im Auswahl-Modus -->
+      <!-- Bulk-Edit-Leiste: erscheint im Auswahl-Modus -->
       <div class="bulkbar" id="bulkBar" style="display:none">
         <span id="bulkCount">0 ausgewählt</span>
         <select class="filter" id="bulkStatus"><option value="">Status …</option></select>
@@ -256,7 +267,7 @@
       <div id="kalGrid" class="kalgrid"></div>
     </section>
 
-    <!-- Integriertes Kunden-Modul (M6). DOM-IDs k-präfixiert wg. Kollision mit Ticket-Views. -->
+    <!-- Integriertes Kunden-Modul. DOM-IDs k-präfixiert wg. Kollision mit Ticket-Views. -->
     <section id="view-kunden" style="display:none">
       <div class="head">
         <div><h1>Kunden</h1><div class="sub">Alle Kunden &amp; Rollout-Status auf einen Blick.</div></div>
@@ -304,16 +315,16 @@
       <div class="tablewrap"><table class="ktable" id="kliste"></table></div>
     </section>
 
-    <!-- Kunden-Detail-Seite (M6.2b-2) — von kunden.js gefüllt. -->
+    <!-- Kunden-Detail-Seite — von kunden.js gefüllt. -->
     <section id="view-kunde" style="display:none"></section>
 
-    <!-- Heute-Cockpit (M6.2c) -->
+    <!-- Heute-Cockpit -->
     <section id="view-heute" style="display:none">
       <div class="head"><div><h1>Heute</h1><div class="sub">Dein Tagesüberblick: Termine, Aufgaben &amp; offene Fragen — nur deiner eigenen Kunden.</div></div></div>
       <div class="cockpit" id="kheuteBody"></div>
     </section>
 
-    <!-- Termine (M6.2c) -->
+    <!-- Termine -->
     <section id="view-termine" style="display:none">
       <div class="head"><div><h1>Termine</h1><div class="sub">Deine nächsten Termine (eigene Kunden), chronologisch.</div></div></div>
       <div class="term-list" id="ktermList"></div>
@@ -321,7 +332,7 @@
   </main>
 </div>
 
-<!-- Ticket-Detail (Slide-over). Stammfelder bearbeiten + Kommentare. Statuswechsel folgt M2.3. -->
+<!-- Ticket-Detail (Slide-over). Stammfelder bearbeiten + Kommentare. -->
 <div class="overlay" id="ov">
   <div class="modal">
     <div class="mhead">
@@ -441,7 +452,7 @@
   </div>
 </div>
 
-<!-- Kunden-Modal (M6.2b). DOM-IDs kf_*/kov wg. Kollision mit dem Ticket-Detail (#ov/f_*). -->
+<!-- Kunden-Modal. DOM-IDs kf_*/kov wg. Kollision mit dem Ticket-Detail (#ov/f_*). -->
 <div class="overlay" id="kov">
   <div class="modal">
     <div class="mhead"><h2 id="kmTitle">Neuer Kunde</h2>
@@ -527,7 +538,7 @@
   </div>
 </div>
 
-<!-- Ticket-Vorlagen (F.2): aus einer Vorlage neue Tickets vorbelegen; Vorlagen entstehen
+<!-- Ticket-Vorlagen: aus einer Vorlage neue Tickets vorbelegen; Vorlagen entstehen
      über „★ Als Vorlage" im Ticket-Detail. -->
 <div class="overlay" id="vorlov">
   <div class="modal">
@@ -576,7 +587,7 @@
   </div>
 </div>
 
-<!-- Personen-/Team-Verwaltung (Vorstufe zu echten Accounts in Phase 2). Zuständige werden
+<!-- Personen-/Team-Verwaltung (Vorstufe zu echten Benutzerkonten). Zuständige werden
      im Ticket aus diesen Namen vorgeschlagen (Combobox), Freitext bleibt möglich. -->
 <div class="overlay" id="perov">
   <div class="modal">
@@ -588,7 +599,7 @@
     </div>
     <div class="mbody">
       <div class="sect">Vorhandene Personen</div>
-      <div class="sub" style="margin-bottom:10px">Werden im Ticket unter „Zuständig" vorgeschlagen. In Phase 2 werden daraus echte Account-Nutzer.</div>
+      <div class="sub" style="margin-bottom:10px">Werden im Ticket unter „Zuständig" vorgeschlagen und stehen links bei „Angemeldet als" zur Auswahl.</div>
       <div id="perList"></div>
       <div class="sect">Neue Person</div>
       <div class="grid2">
@@ -604,7 +615,7 @@
   </div>
 </div>
 
-<!-- Command-Palette (Strg+K): springe zu Tickets/Ansichten, führe Aktionen aus (G.2) -->
+<!-- Command-Palette (Strg+K): springe zu Tickets/Ansichten, führe Aktionen aus -->
 <div class="cmdk" id="cmdk">
   <div class="cmdk-box">
     <input id="cmdkInput" placeholder="Befehl, Ansicht oder Ticket … (↑↓ wählen, Enter ausführen, Esc schließen)" autocomplete="off">
@@ -617,7 +628,7 @@
 
 <div class="toast" id="toast"></div>
 
-<!-- SortableJS lokal mitgeliefert (kein CDN/Build zur Laufzeit) — fuer Board-Drag (M3.2). -->
+<!-- SortableJS lokal mitgeliefert (kein CDN/Build zur Laufzeit), für Drag & Drop auf dem Board. -->
 <script src="js/Sortable.min.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

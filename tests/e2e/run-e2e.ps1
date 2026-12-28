@@ -21,8 +21,6 @@ if (-not $py) { Write-Error 'Python not found (needed for the local test server)
 $prof = Join-Path $env:TEMP ("e2e_edge_" + [System.Guid]::NewGuid().ToString('N'))
 $out = New-TemporaryFile
 $server = $null; $ep = $null
-# Snapshot existing Edge PIDs so we only kill the ones THIS run spawns (spares your browser).
-$preEdge = @(Get-Process msedge -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
 try {
   $server = Start-Process -FilePath $py.Source -ArgumentList @('-m', 'http.server', "$Port") -WorkingDirectory $repo -PassThru -WindowStyle Hidden
   Start-Sleep -Seconds 2
@@ -37,12 +35,13 @@ try {
   $dom = Get-Content -Raw -Path $out.FullName
 } finally {
   if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
-  # Beendet die von DIESEM Lauf gestarteten Edge-(Kind-)Prozesse via taskkill /T (Prozessbaum);
-  # vorhandene Edge-Fenster (im Snapshot) bleiben unangetastet. Kurze Wiederholung gegen Nachzuegler.
+  # Stop only the Edge processes of THIS run: they carry the temporary profile folder in
+  # their command line. Your own Edge windows are never touched, even if opened meanwhile.
   for ($i = 0; $i -lt 3; $i++) {
-    $stray = @(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $preEdge -notcontains $_.Id })
+    $stray = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -and $_.CommandLine.Contains($prof) })
     if (-not $stray) { break }
-    foreach ($p in $stray) { & taskkill /F /T /PID $p.Id 2>$null | Out-Null }
+    foreach ($p in $stray) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 400
   }
   Remove-Item $out.FullName -ErrorAction SilentlyContinue

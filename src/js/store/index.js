@@ -2,37 +2,39 @@
 // den Store-Vertrag. app.js importiert NUR aus dieser Datei — niemals direkt
 // localStorage oder ein Backend.
 //
-// Vertrag (alle async, spec.md). In Klammern: ab welchem Meilenstein verdrahtet.
-//   listProjekte()                 -> Promise<Projekt[]>        (M1.1)
-//   saveProjekt(p)                 -> Promise<Projekt>          (M1.1)
-//   listTickets(projekt_id?)       -> Promise<Ticket[]>         (M1.1)
-//   getTicket(id)                  -> Promise<Ticket | null>    (M1.1)
-//   saveTicket(t)                  -> Promise<Ticket>           (M1.1)
-//   deleteTicket(id)               -> Promise<void>             (M1.1)
-//   moveTicket(id, {status?,…})    -> Promise<Ticket>           (M1.2, schreibt status_transition)
-//   listKommentare(ticket_id)      -> Promise<Kommentar[]>      (M2.2, chronologisch)
-//   addKommentar(ticket_id, k)     -> Promise<Kommentar>        (M2.2)
-//   listSprints(projekt_id?)       -> Promise<Sprint[]>         (M4.2)
-//   saveSprint(s)                  -> Promise<Sprint>           (M4.2, max. 1 aktiver/Projekt)
-//   deleteSprint(id)               -> Promise<void>             (M4.2, gibt Tickets frei)
-//   listWorklogs(ticket_id)        -> Promise<Worklog[]>        (M5.1, chronologisch)
-//   addWorklog(ticket_id, w)       -> Promise<Worklog>          (M5.1)
-//   listKunden()/getKunde(id)      -> Kunde[] / Kunde|null      (M6.1, integriertes Kunden-Modul)
-//   saveKunde(k)/deleteKunde(id)   -> Kunde / void              (M6.1; delete löst Ticket-Verknüpfung)
+// Vertrag (alle async, außer isDemo/setDemo):
+//   listProjekte()                 -> Promise<Projekt[]>
+//   saveProjekt(p)                 -> Promise<Projekt>
+//   listTickets(projekt_id?)       -> Promise<Ticket[]>
+//   getTicket(id)                  -> Promise<Ticket | null>
+//   saveTicket(t)                  -> Promise<Ticket>
+//   deleteTicket(id)               -> Promise<void>
+//   moveTicket(id, {status?,…})    -> Promise<Ticket>           (schreibt status_transition)
+//   listKommentare(ticket_id)      -> Promise<Kommentar[]>      (chronologisch)
+//   addKommentar(ticket_id, k)     -> Promise<Kommentar>
+//   listSprints(projekt_id?)       -> Promise<Sprint[]>
+//   saveSprint(s)                  -> Promise<Sprint>           (max. 1 aktiver/Projekt)
+//   deleteSprint(id)               -> Promise<void>             (gibt Tickets frei)
+//   listWorklogs(ticket_id)        -> Promise<Worklog[]>        (chronologisch)
+//   addWorklog(ticket_id, w)       -> Promise<Worklog>
+//   listKunden()/getKunde(id)      -> Kunde[] / Kunde|null      (integriertes Kunden-Modul)
+//   saveKunde(k)/deleteKunde(id)   -> Kunde / void              (delete löst Ticket-Verknüpfung)
 //   listPersonen()                 -> Person[]                  (Team/Personen; Vorstufe Accounts)
 //   savePerson(p)/deletePerson(id) -> Person / void             (Zuweisung via zustaendig-Combobox)
-//   listTeams()                    -> Team[]                     (Gruppen mit Bereichen; Routing C)
+//   listTeams()                    -> Team[]                     (Gruppen mit Bereichen; Routing)
 //   saveTeam(t)/deleteTeam(id)     -> Team / void               (delete räumt team_id/kategorie + Mitgliedschaft)
-//   exportAll()                    -> Promise<{…}>              (M1.1)
-//   importAll(data)                -> Promise<void>             (M1.1)
+//   exportAll()                    -> Promise<{…}>
+//   importAll(data)                -> Promise<void>
+//   loadDemo()/clearAll()          -> Promise<void>             (ersetzt bzw. leert den GESAMTEN Bestand)
+//   isDemo()/setDemo(bool)         -> boolean / void            (Merker „hier liegen Beispieldaten")
 //
-// Phase 2: einen Branch für 'pocketbase' ergänzen, der aus './pocketbaseStore.js'
-// re-exportiert (PocketBase: SQLite+Auth+Realtime+REST, on-prem). app.js bleibt unverändert.
+// Ein Server-Backend käme als eigene Datei dazu, die denselben Vertrag erfüllt.
+// app.js und kunden.js blieben dabei unverändert.
 
 import { STORE } from '../config.js';
 
 if (STORE !== 'local') {
-  throw new Error(`Unbekannter STORE "${STORE}" — in Phase 1 ist nur 'local' verdrahtet.`);
+  throw new Error(`Unbekannter STORE "${STORE}" — derzeit ist nur 'local' verdrahtet.`);
 }
 
 export {
@@ -65,4 +67,10 @@ export {
   deleteVorlage,
   exportAll,
   importAll,
+  loadDemo,
+  clearAll,
+  isDemo,
+  setDemo,
 } from './localStore.js';
+
+export { DEMO_VOLL, DEMO_ANSICHTEN } from './demoData.js';

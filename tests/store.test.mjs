@@ -54,12 +54,12 @@ export async function run() {
     t.eq('ticket: neue felder default', [a.faellig, a.betrag, a.wiederkehr, a.schaetzung_sek, a.team_id, a.kategorie], ['', null, '', null, null, '']);
     // Update erhält nr/created_at, ändert NICHT status (nur moveTicket)
     const upd = await S.saveTicket({ ...a, status: 'erledigt', titel: 'A2' });
-    t.eq('ticket: saveTicket ändert status nicht (C1)', upd.status, 'backlog');
+    t.eq('ticket: saveTicket ändert status nicht', upd.status, 'backlog');
     t.eq('ticket: titel aktualisiert', upd.titel, 'A2');
-    t.eq('ticket: nr leerstring → erhalten (M2)', (await S.saveTicket({ ...a, nr: '' })).nr, 1);
+    t.eq('ticket: nr leerstring → erhalten', (await S.saveTicket({ ...a, nr: '' })).nr, 1);
     // getTicket null-safe
     const raw = JSON.parse(mem.get('ticketsystem_v1')); raw.tickets.unshift(null); mem.set('ticketsystem_v1', JSON.stringify(raw));
-    await t.noThrow('ticket: getTicket überlebt null-Element (C2)', async () => { await S.getTicket(a.id); });
+    await t.noThrow('ticket: getTicket überlebt null-Element', async () => { await S.getTicket(a.id); });
     // unbekannter Status normalisiert
     await S.importAll({ tickets: [{ id: 'z', projekt_id: p.id, titel: 'Z', status: 'FANTASIE' }] });
     t.eq('ticket: unbekannter status → backlog', (await S.getTicket('z')).status, 'backlog'); }
@@ -82,7 +82,7 @@ export async function run() {
     const m = await S.moveTicket(x.id, { reihenfolge: NaN });
     t.ok('move: NaN-reihenfolge ignoriert (N1)', Number.isFinite(m.reihenfolge)); }
 
-  // --- moveTicket: wiederkehrendes Ticket spawnt Folgeticket (F.3) ---
+  // --- moveTicket: wiederkehrendes Ticket spawnt Folgeticket ---
   reset();
   { const p = await proj();
     const r = await S.saveTicket({ projekt_id: p.id, titel: 'Wartung', wiederkehr: 'monatlich', faellig: '2026-01-15', checkliste: [{ id: 'c', text: 's', erledigt: true }] });
@@ -100,11 +100,11 @@ export async function run() {
   { const p = await proj(); const x = await S.saveTicket({ projekt_id: p.id, titel: 'X' });
     await S.addKommentar(x.id, { text: 'Hallo' });
     t.eq('kommentar: gelistet', (await S.listKommentare(x.id)).length, 1);
-    await t.throws('kommentar: leer abgewiesen', async () => S.addKommentar(x.id, { text: '  ' }));
+    await t.throws('kommentar: leer abgewiesen', async => S.addKommentar(x.id, { text: '  ' }));
     const w = await S.addWorklog(x.id, { sekunden: 3600 });
     t.eq('worklog: gebucht', w.sekunden, 3600);
-    await t.throws('worklog: Infinity abgewiesen (M1)', async () => S.addWorklog(x.id, { sekunden: Infinity }));
-    await t.throws('worklog: NaN abgewiesen', async () => S.addWorklog(x.id, { sekunden: NaN })); }
+    await t.throws('worklog: Infinity abgewiesen', async => S.addWorklog(x.id, { sekunden: Infinity }));
+    await t.throws('worklog: NaN abgewiesen', async => S.addWorklog(x.id, { sekunden: NaN })); }
 
   // --- Sprints ---
   reset();
@@ -131,7 +131,7 @@ export async function run() {
     const p = await proj(); const x = await S.saveTicket({ projekt_id: p.id, titel: 'X', kunde_id: k.id });
     await S.deleteKunde(k.id);
     t.ok('kunde: delete löst Ticket-Verknüpfung', (await S.getTicket(x.id)).kunde_id == null);
-    await t.noThrow('kunde: getKunde null-safe (C2)', async () => { const raw = JSON.parse(mem.get('ticketsystem_v1')); raw.kunden = [null]; mem.set('ticketsystem_v1', JSON.stringify(raw)); await S.getKunde('x'); }); }
+    await t.noThrow('kunde: getKunde null-safe', async () => { const raw = JSON.parse(mem.get('ticketsystem_v1')); raw.kunden = [null]; mem.set('ticketsystem_v1', JSON.stringify(raw)); await S.getKunde('x'); }); }
 
   // --- Teams + Personen-Mitgliedschaft ---
   reset();
@@ -160,9 +160,9 @@ export async function run() {
     await S.saveTicket({ projekt_id: p.id, titel: 'Bestand' });
     await S.importAll({ kunden: [{ id: 'k', kunde: 'K', nr: '1' }] });   // nur-Kunden-Merge
     t.ok('import: Merge lässt Tickets stehen', (await S.listTickets()).length === 1 && (await S.listKunden()).length === 1);
-    await t.noThrow('import: überlebt null/string-Element (C3)', async () =>
+    await t.noThrow('import: überlebt null/string-Element', async () =>
       S.importAll({ tickets: [{ id: 'g', projekt_id: p.id, titel: 'G' }, null, 'müll'] }));
-    t.ok('import: nr nachvergeben (M4)', (await S.listTickets()).every(z => z.nr != null && z.nr !== ''));
+    t.ok('import: nr nachvergeben', (await S.listTickets()).every(z => z.nr != null && z.nr !== ''));
     const ex = await S.exportAll();
     t.ok('export: alle Sammlungen vorhanden', ['projekte', 'tickets', 'transitions', 'worklogs', 'kommentare', 'sprints', 'kunden', 'personen', 'teams', 'vorlagen'].every(c => Array.isArray(ex[c]))); }
 

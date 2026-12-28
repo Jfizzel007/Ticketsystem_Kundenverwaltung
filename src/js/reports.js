@@ -1,6 +1,6 @@
 // Flow-Metriken — bewusst OHNE DOM-Bezug, damit sie unabhängig (Node) testbar sind
 // und app.js sie nur noch darstellt. Alle Dauern in Millisekunden (Caller formatiert).
-// Basis: das Append-only status_transition-Log (M1.2) + Ticket-Zeitstempel.
+// Basis: das Append-only status_transition-Log + Ticket-Zeitstempel.
 
 // Statuswerte, die als „in Arbeit / offen" zählen (nicht Backlog, nicht erledigt).
 export const WORK_STATUS = ['todo', 'in_arbeit', 'blockiert', 'review'];
@@ -82,7 +82,7 @@ export function computeReport(tickets, transitions, opts = {}) {
   };
 }
 
-// --- Aufwand je Kunde (POC-Modell: Zeit ist die relevante Größe, kein Betrag) --
+// --- Aufwand je Kunde (gebuchte Zeit, kein Betrag) ---------------------------
 // Liefert je Kunde: offene/gesamte Tickets + gebuchte Sekunden, absteigend nach Zeit.
 export function computeKundenAufwand(tickets, worklogs, kunden) {
   const wlByTicket = new Map();

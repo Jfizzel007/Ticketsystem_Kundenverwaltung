@@ -37,6 +37,41 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
   window.confirm = () => true;            // destruktive Bestätigungen im Test bejahen
   trace.push(`Start: ${cards().length} Tickets (Demo geladen)`);
 
+  // ───────── Beispieldaten ─────────
+  await step('demo_hinweis', async () => {
+    assert($('demoBar').style.display !== 'none', 'Hinweisleiste fehlt beim ersten Start');
+    assert([...$('viewSelect').options].some(o => o.text === 'Überfällig'), 'Beispiel-Ansichten fehlen');
+    note('Hinweisleiste und Beispiel-Ansichten vorhanden');
+  });
+  await step('demo_ticket_alle_felder', async () => {
+    $('demoTicketBtn').click(); await waitFor(() => $('ov').classList.contains('show'));
+    const felder = ['titel', 'typ', 'prio', 'status', 'faellig', 'betrag', 'wiederkehr', 'team', 'kategorie', 'zustaendig', 'labels', 'projekt', 'sprint', 'kunde', 'beschreibung', 'schaetzung'];
+    const leer = felder.filter(f => !$('f_' + f).value);
+    assert(!leer.length, 'im Formular leer: ' + leer.join(', '));
+    for (const [was, wo] of [['Checkliste', '#checklisteListe .ckrow2'], ['Foto', '#fotosGrid .foto'], ['Anhang', '#anhList .anh-row'], ['Blocker', '#blockerChips .blockchip'], ['Kommentar', '#kommentarListe .md'], ['Verlauf', '#activityListe .actrow']])
+      assert(document.querySelector(wo), was + ' fehlt');
+    await waitFor(() => $('fotosGrid').querySelector('img').naturalWidth > 0);
+    assert($('fotosGrid').querySelector('img').naturalWidth > 0, 'Beispielfoto lädt nicht');
+    note(`${felder.length} Formularfelder gefüllt, dazu Checkliste, Fotos, Anhänge, Blocker, Kommentare, Verlauf`);
+  });
+  await step('betrag_mit_cent_bleibt', async () => {
+    assert($('f_betrag').value === '480,5', 'Betrag falsch angezeigt: ' + $('f_betrag').value);
+    $('mSave').click(); await waitFor(() => !$('ov').classList.contains('show'));
+    $('demoTicketBtn').click(); await waitFor(() => $('ov').classList.contains('show'));
+    assert($('f_betrag').value === '480,5', 'Betrag nach dem Speichern verändert: ' + $('f_betrag').value);
+    $('mClose').click(); await sleep(60);
+    note('480,50 € bleiben nach dem Speichern 480,50 €');
+  });
+  await step('demo_kunde_alle_felder', async () => {
+    $('demoKundeBtn').click(); await waitFor(() => $('view-kunde').style.display !== 'none' && $('kedit'));
+    $('kedit').click(); await waitFor(() => $('kov').classList.contains('show'));
+    const leer = [...document.querySelectorAll('#kov [id^="kf_"]')].filter(e => e.matches('input,select,textarea') && !e.value).map(e => e.id);
+    assert(!leer.length, 'im Kundenformular leer: ' + leer.join(', '));
+    document.querySelector('#kov [data-kclose]').click(); await sleep(60);
+    nav('tickets'); await sleep(80);
+    note('Kundenformular vollständig gefüllt');
+  });
+
   // ───────── Kunden ─────────
   await step('kunde_anlegen', async () => {
     nav('kunden'); await waitFor(() => $('view-kunden').style.display !== 'none');
@@ -485,7 +520,13 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     const std = [...document.querySelectorAll('.skins .skinrow button')].find(b => b.dataset.skin === 'standard');
     std.click(); await sleep(60);
     assert(document.documentElement.getAttribute('data-skin') === 'standard', 'Skin nicht zurueckgesetzt');
-    note('Skin Pro ↔ Standard gewechselt (data-skin)');
+    // Dark Pro bringt eine eigene dunkle Palette mit und muss jedes Farbthema schlagen.
+    const dark = [...document.querySelectorAll('.skins .skinrow button')].find(b => b.dataset.skin === 'darkpro');
+    dark.click(); await sleep(60);
+    const [r, g, b2] = getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number);
+    std.click(); await sleep(60);
+    assert(r + g + b2 < 150, `Dark Pro ist nicht dunkel: rgb(${r},${g},${b2})`);
+    note('Skin Pro ↔ Standard gewechselt, Dark Pro ist wirklich dunkel');
   });
 
   await step('ticket_liste', async () => {
@@ -603,6 +644,54 @@ const KUNDE = 'E2E Testkunde GmbH', TICKET = 'E2E Routing-Ticket', VTICKET = 'E2
     kcard(KUNDE).click(); await waitFor(() => $('kedit')); $('kedit').click(); await waitFor(() => $('kov').classList.contains('show'));
     window.prompt = () => KUNDE; $('kf_delete').click(); await waitFor(() => !kcard(KUNDE));
     note('Test-Tickets + Test-Kunde entfernt'); assert(!kcard(KUNDE), 'Kunde nicht gelöscht');
+  });
+
+  // ───────── Layout, Sicherheit, leer starten ─────────
+  await step('kein_seitlicher_ueberlauf', async () => {
+    const zuBreit = [];
+    for (const v of ['dashboard', 'tickets', 'backlog', 'reports', 'kalender', 'kunden', 'heute', 'termine']) {
+      nav(v); await sleep(150);
+      const mehr = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      if (mehr > 1) zuBreit.push(`${v} +${mehr}px`);
+    }
+    assert(!zuBreit.length, 'Seite breiter als das Fenster: ' + zuBreit.join(', '));
+    note('keine Ansicht ragt seitlich über das Fenster hinaus');
+  });
+  await step('fremdes_backup_ohne_schadcode', async () => {
+    window.__boese = 0;
+    const store = await import('../../src/js/store/index.js');
+    const vorher = await store.exportAll();
+    const boese = 'x" onerror="window.__boese++';
+    await store.importAll({ ...vorher, tickets: vorher.tickets.map((t, i) => i ? t : { ...t, titel: 'E2E Fremdbackup',
+      fotos: [{ id: 'f1', name: 'a', data: boese }], anhaenge: [{ id: 'a1', name: 'b.txt', data: 'javascript:window.__boese++' }] }) });
+    setUser('A. Berger'); await sleep(200); nav('tickets'); await sleep(100);
+    await openTicket('E2E Fremdbackup'); await sleep(200);
+    assert(window.__boese === 0, 'Code aus dem Backup wurde ausgeführt');
+    assert(!$('fotosGrid').querySelector('[onerror]'), 'Foto-Inhalt nicht entschärft');
+    assert(!/^javascript/i.test($('anhList').querySelector('.anh-dl').getAttribute('href')), 'javascript:-Link nicht entschärft');
+    $('mClose').click(); await store.importAll(vorher); setUser('A. Berger'); await sleep(150);
+    note('präparierte Foto-/Datei-Einträge werden verworfen');
+  });
+  await step('leer_starten_und_demo_laden', async () => {
+    const n = cards().length;
+    $('leerBtn').click(); await waitFor(() => !cards().length);
+    assert(!cards().length && $('demoBar').style.display === 'none', 'nach „Leer starten" noch Daten oder Hinweis da');
+    assert(![...$('viewSelect').options].some(o => o.text === 'Überfällig'), 'Beispiel-Ansichten noch da');
+    for (const v of ['dashboard', 'board', 'backlog', 'reports', 'kalender', 'kundenliste', 'heute', 'termine']) { nav(v); await sleep(60); }
+    nav('tickets'); await sleep(80);
+    $('toast').querySelector('.toast-btn').click(); await waitFor(() => cards().length === n);
+    assert(cards().length === n && $('demoBar').style.display !== 'none', 'Rückgängig stellt nicht alles her');
+    note(`leer → rückgängig → wieder ${n} Tickets`);
+    $('leerBtn').click(); await waitFor(() => !cards().length);
+    $('newTicketBtn').click(); await waitFor(() => $('ov').classList.contains('show'));
+    $('f_titel').value = 'E2E erstes eigenes Ticket'; $('mSave').click(); await waitFor(() => cards().length === 1);
+    assert(tcard('E2E erstes eigenes Ticket'), 'Ticket im leeren Bestand nicht angelegt');
+    await openTicket('E2E erstes eigenes Ticket'); $('mDelete').click(); await waitFor(() => !cards().length);
+    assert(document.querySelector('#cards .js-demo-laden'), 'Knopf „Demo laden" fehlt im leeren Zustand');
+    document.querySelector('#cards .js-demo-laden').click(); await waitFor(() => $('view-dashboard').style.display !== 'none');
+    nav('tickets'); await waitFor(() => cards().length > 20);
+    assert(cards().length > 20 && $('demoBar').style.display !== 'none', 'Demo nicht geladen');
+    note(`Demo frisch geladen: ${cards().length} Tickets`);
   });
 
   const okN = R.filter(x => x.endsWith('=ok')).length, failN = R.filter(x => x.includes('=FAIL')).length;

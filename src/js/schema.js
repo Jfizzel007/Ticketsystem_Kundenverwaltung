@@ -3,10 +3,10 @@
 // Farben, Reihenfolge und Defaults werden an keiner anderen Stelle dupliziert.
 //
 // Farben referenzieren CSS-Variablen aus styles.css (themefähig). Der UI-Akzent
-// (--accent) wird bewusst NICHT in Pills verwendet (siehe spec.md "Look & Feel").
+// (--accent) wird bewusst NICHT in Pills verwendet.
 
 // --- Status-Workflow ---------------------------------------------------------
-// Reihenfolge dieser Liste == Reihenfolge der Kanban-Spalten (spec.md):
+// Reihenfolge dieser Liste == Reihenfolge der Kanban-Spalten:
 //   backlog → todo → in_arbeit → blockiert → review → erledigt
 // `wip` (optional) = WIP-Limit der Board-Spalte; nur an den aktiven Arbeitsspalten
 // gesetzt. Spalten ohne `wip` sind unbegrenzt (Backlog/To do/Erledigt).
@@ -24,8 +24,8 @@ export const STATUS = [
 export const STATUS_ORDER = STATUS.map(s => s.id);
 
 // Erster Status nach Verlassen des Backlogs = "Commitment" (Basis für Lead Time,
-// siehe spec.md / Reports M5). Beim ersten Wechsel nach 'in_arbeit' → started_at,
-// nach 'erledigt' → completed_at (umgesetzt in moveTicket(), M1.2).
+// siehe reports.js). Beim ersten Wechsel nach 'in_arbeit' → started_at,
+// nach 'erledigt' → completed_at (siehe moveTicket()).
 export const STATUS_START = 'in_arbeit';
 export const STATUS_DONE  = 'erledigt';
 
@@ -53,12 +53,12 @@ export const DEFAULTS = {
 
 // --- Listen-Felder eines Tickets (immer Array, Default []) -------------------
 // Nur Felder, die direkt am Ticket hängen. Kommentare, Worklogs und
-// status_transitions leben in EIGENEN Sammlungen (spec.md Datenmodell), nicht
+// status_transitions leben in EIGENEN Sammlungen, nicht
 // als Ticket-Listenfeld.
 export const LIST_FIELDS = ['labels'];
 
 // --- Feld-Metadaten eines Tickets -------------------------------------------
-// Single Source of Truth für Formular/Anzeige (genutzt ab M2).
+// Single Source of Truth für Formular/Anzeige.
 //   k: Feldschlüssel | l: Label
 //   pill: Status-Set | prio: true → Prio-Pill | typ: Typ-Set | list: Listen-Feld
 //   ref: verweist auf eine andere Entität (per id)

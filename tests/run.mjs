@@ -2,7 +2,7 @@
 // Exit-Code 0 = alles grün, 1 = mindestens ein Fehler (für CI/Pre-Push nutzbar).
 // ERWEITERN: neue *.test.mjs hier in SUITES eintragen.
 
-const SUITES = ['./store.test.mjs', './logic.test.mjs'];
+const SUITES = ['./store.test.mjs', './logic.test.mjs', './demo.test.mjs'];
 
 let totalPass = 0, totalFail = 0;
 for (const path of SUITES) {
